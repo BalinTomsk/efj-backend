@@ -64,7 +64,7 @@ Datasource config
 - `com.fishfind.water.config.EnvdataDataSourceConfig` declares the `DataSource` (a `HikariDataSource`) and the
   `JdbcTemplate` in code. Spring Boot's datasource auto-configuration backs off, so the git-ignored
   `application.yml`'s `spring.datasource` block (still `${DB_URL}` + the SQL Server driver) is never used.
-- `MYSQL_URL` is a JDBC URL: `jdbc:mysql://10.118.0.6:3306/envdata?sslMode=REQUIRED`. `MySqlUrl.normalize` refuses a
+- `MYSQL_URL` is a JDBC URL: `jdbc:mysql://<mysql-vpc>:3306/envdata?sslMode=REQUIRED`. `MySqlUrl.normalize` refuses a
   blank or non-JDBC value and, for `jdbc:mysql:` only, adds what the URL does not name: `sslMode=REQUIRED` (the
   envdata accounts are REQUIRE SSL), `connectTimeout=15000`, `connectionTimeZone=UTC`. Other JDBC URLs (the tests'
   H2) pass unchanged. `MYSQL_USERNAME` / `MYSQL_PASSWORD` are set on the pool when not blank.

@@ -10,7 +10,7 @@ The weather data leaves SQL Server: this service now writes the MySQL `envdata` 
 functional copy of the C# twin `efcs-backend/service/weather` 11.0.0 (env_service plan,
 `efcs-backend/service/env_service/docs/env_service_plan.md`). It was stopped at plan step 7 (2026-11-25) as a
 "legacy writer"; it now runs beside the C# service again, both writing envdata. Deploy needs the `weather` MySQL
-account for jnode's VPC address (10.118.0.3) and the `MYSQL_*` lines in the shared env file first.
+account for jnode's VPC address (<docapi-vpc>) and the `MYSQL_*` lines in the shared env file first.
 
 ### Changed
 - **Database: MySQL `envdata` instead of SQL Server.** `mssql-jdbc` -> `mysql-connector-j`; the datasource is built in

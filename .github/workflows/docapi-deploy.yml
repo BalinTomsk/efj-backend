@@ -8,7 +8,7 @@ name: docapi
 #   - deploy SSHes into the droplet and runs docker pull/run there. Once the droplet is VPC-only
 #     with no public SSH, that SSH must originate INSIDE DigitalOcean. Two supported ways:
 #       (a) keep runs-on: ubuntu-latest and hop through a public **bastion** via the DEPLOY_BASTION_*
-#           secrets (appleboy proxy_*), targeting the droplet's private IP (e.g. 10.118.0.3); or
+#           secrets (appleboy proxy_*), targeting the droplet's private IP (e.g. <docapi-vpc>); or
 #       (b) register a **self-hosted runner inside the VPC** and change the deploy job's runs-on to
 #           its label, then leave the DEPLOY_BASTION_* secrets empty (direct private connection).
 #     The deploy job is skipped automatically until DEPLOY_HOST is set, so pushing to main just
