@@ -25,8 +25,8 @@ cycle; env_service hands over each recorded cycle, so the duplication is expecte
 water tables are frozen; nothing here writes SQL Server any more. The Java pair uses its own `USGS_API_KEY`
 (plan decision 3).
 
-Deployments: this Java service runs on droplet **`debian-jnode`** (`68.183.196.166`); the C# port runs on
-**`debian-csnode`** (`137.184.218.128`). Each repo has its own `docs/do-update.md`.
+Deployments: this Java service runs on droplet **`debian-jnode`** (`<jnode-droplet>`); the C# port runs on
+**`debian-csnode`** (`<csnode-droplet>`). Each repo has its own `docs/do-update.md`.
 
 ## Keeping docs in sync — IMPORTANT
 
@@ -221,7 +221,7 @@ Dockerfile
 - Built in code, not from `spring.datasource.*`: `application.yml` is git-ignored and still maps
   `spring.datasource` to the SQL Server `DB_*` keys. Declaring the `DataSource` bean makes Boot's datasource
   auto-configuration back off, so those keys are never used. A missing `MYSQL_URL` fails startup.
-- `MYSQL_URL` is a JDBC URL, `jdbc:mysql://10.118.0.6:3306/envdata?sslMode=REQUIRED`. `MySqlUrl.normalize` adds,
+- `MYSQL_URL` is a JDBC URL, `jdbc:mysql://<mysql-vpc>:3306/envdata?sslMode=REQUIRED`. `MySqlUrl.normalize` adds,
   only when the URL names none: `sslMode=REQUIRED` (the accounts are REQUIRE SSL), `connectTimeout=15000`,
   `connectionTimeZone=UTC`. A native MySqlConnector string (accepted by the C# twin) is refused.
 - Hikari: `water-hikari`, max 4, min idle 1, connection timeout 30 s, max lifetime 29 min, keepalive 5 min,
@@ -544,7 +544,7 @@ CMD java $JAVA_OPTS -jar /app/water-station-pusher.jar
 
 ```dotenv
 # envdata (MySQL) since 2.0.0
-MYSQL_URL=jdbc:mysql://10.118.0.6:3306/envdata?sslMode=REQUIRED
+MYSQL_URL=jdbc:mysql://<mysql-vpc>:3306/envdata?sslMode=REQUIRED
 MYSQL_USERNAME=waterservice
 MYSQL_PASSWORD=your_password
 # SQL Server: kept for a rollback to 1.14.0, not read by 2.x

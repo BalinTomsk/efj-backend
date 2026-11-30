@@ -165,7 +165,7 @@ ENVDATA DATASOURCE (2.0.0)
 --------------------------
 config/EnvdataDataSourceConfig declares the DataSource (HikariDataSource) and JdbcTemplate in code; Spring Boot's
 datasource auto-configuration backs off.
-  - MYSQL_URL: JDBC URL, jdbc:mysql://10.118.0.6:3306/envdata?sslMode=REQUIRED. Missing/blank -> startup fails.
+  - MYSQL_URL: JDBC URL, jdbc:mysql://<mysql-vpc>:3306/envdata?sslMode=REQUIRED. Missing/blank -> startup fails.
     config/MySqlUrl.normalize refuses a non-JDBC value and, for jdbc:mysql: URLs only, adds what the URL does not
     name: sslMode=REQUIRED (the account is REQUIRE SSL), connectTimeout=15000, connectionTimeZone=UTC.
   - MYSQL_USERNAME / MYSQL_PASSWORD set on the pool when not blank.

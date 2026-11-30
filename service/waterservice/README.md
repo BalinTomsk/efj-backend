@@ -62,7 +62,7 @@ read them.
 Example `.env`:
 
 ```env
-MYSQL_URL=jdbc:mysql://10.118.0.6:3306/envdata?sslMode=REQUIRED
+MYSQL_URL=jdbc:mysql://<mysql-vpc>:3306/envdata?sslMode=REQUIRED
 MYSQL_USERNAME=waterservice
 MYSQL_PASSWORD=your_password
 ```
