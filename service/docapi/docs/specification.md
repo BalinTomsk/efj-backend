@@ -429,7 +429,7 @@ body cap limits a file to about 5 MB.
 |----------|-----|-------|
 | `GET /envmap/lake/{guid}/shapes[?detail=]` | `GET /lake/{id}/shapes` | Contours (outline, river centre line) as a GeoJSON FeatureCollection, `features: []` when none. `Cache-Control: private, max-age=3600` |
 | `GET /envmap/shapes?bbox=w,s,e,n&zoom=[&limit=]` | `GET /shapes?west&south&east&north&zoom` | Contours crossing the box, no lake names (use `/map/shapes` for those). Cached 1 h |
-| `GET /envmap/lake/{guid}/barriers` | `GET /lake/{id}/barriers` | `{lakeId, waterfalls:[…], dams:[…]}`. Cached 1 h |
+| `GET /envmap/lake/{guid}/barriers` | `GET /lake/{id}/barriers` | `{lakeId, waterfalls:[…], dams:[…]}`; each item has `barDeg`, the map symbol rotation (0..179, null = no shape within 1 km). Cached 1 h |
 | `GET /envmap/barriers?bbox=w,s,e,n[&limit=]` | `GET /barriers?…` | Dams and waterfalls as GeoJSON points. Cached 1 h |
 | `GET /envmap/lake/{guid}/maps` | `GET /lake/{id}/maps` | Attachments, oldest first, no bytes: `{id, type, typeName, kind, kindName, hasFile, source, author, link, label, location, lat, lon, tag, stamp}` |
 | `GET /envmap/lake/{guid}/maps/{id}` | `GET /lake/{id}/maps/{mapId}` | One attachment; 404 |
