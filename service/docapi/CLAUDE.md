@@ -81,6 +81,16 @@ internal news data API (`/api/v1/csnews/*`) over the VPC on a miss:
   `CSNEWS_E2E_URL`, against a live csnews-env on a throwaway MySQL), `DocApiJdbcWiringTest.everyNewsBeanTalksToCsNewsOnly`
   and `theMySqlDriverIsGone`. The old `MySqlNews*RepositoryTest` classes moved to csnews-env as real-engine tests.
 
+## Map layers and lake attachments live in envmap since 1.46.0
+
+`EnvMapController` (`/api/v1/envmap/*`) serves the river viewer's layers (contours, dams, waterfalls) and the lake
+"Maps" editor's attachments (`lake_map` CRUD) from the **envmap** service (`efcs-backend/service/envmap`, C#, csnode,
+the only code with the MySQL `envmap` credentials) through `EnvMapClient` (`ENVMAP_URL`, own `envmapBreaker`; unset =
+503, docapi still starts). Same rules as csnews-env: never add a MySQL driver or the envmap credentials here; a new map
+read/write = an envmap route + an `EnvMapRepository` method, both changed together. Writes are POST/PATCH only (cproxy
+passes GET, POST, PATCH): update is `PATCH …/maps/{id}`, delete is `POST …/maps/{id}/delete`. `/api/v1/map/shapes`
+(SQL Server, with lake names, for the app) is a different endpoint and stays.
+
 ---
 
 ## Keeping docs in sync — IMPORTANT

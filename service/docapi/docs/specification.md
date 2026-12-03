@@ -411,6 +411,33 @@ repository is called (400 `invalid_document`, never a SQL error on the shared `s
 |----------|-----|-------|
 | `GET /map/shapes?bbox=west,south,east,north&zoom=&limit=` | `SELECT dbo.fn_shapes_bbox_geojson(?, ?, ?, ?, ?, ?)` | The `dbo.Lake_Shape` shapes (lake outlines, river lines) crossing the box, found through the `SIDX_Lake_Shape` spatial index: `{type:"FeatureCollection", bbox, zoom, toleranceM, truncated, features:[{type:"Feature", properties:{id, lakeId, lakeName, locType, kind}, geometry}]}`, `kind` `line`/`outline`/`shape`, geometry LineString / MultiLineString / Polygon / MultiPolygon in [lon, lat]. Each shape is simplified (geography `Reduce`) to one 256-px web-map pixel at `zoom` and the box's middle latitude (`toleranceM`), and left out when its length / perimeter is under two pixels; shapes are whole, not clipped. `bbox` required: four numbers, west < east, south < north, latitudes ±85, at most 5° each way, no antimeridian crossing, rounded to 1e-5°; `zoom` required 0..22; a box over 4,096 px across at that zoom is a 400 (ask per tile). `limit` default 500, cap 2000, longest first; `truncated` = more shapes crossed the box. Empty box ⇒ empty `features` (never 404). Without the `jdbc` profile every box is empty. |
 
+### Envmap — `/api/v1/envmap` (1.46.0)
+
+`EnvMapController`: the map layers of the river viewer (`Resources/wfRiverViewer.aspx`) and the attachments of the lake
+"Maps" editor (`Editor/LakeMap.aspx`), from the **envmap** service (`efcs-backend/service/envmap`, csnode, internal
+`/api/v1/envmap/*`, the only code with the MySQL `envmap` credentials). `EnvMapRepository` → `HttpEnvMapRepository` →
+`EnvMapClient` (`ENVMAP_URL`, connect 2 s / request 8 s, own breaker `envmapBreaker`, a GET retried once on a connect
+failure, a write never). Configured in every profile (`EnvMapConfig`); with `ENVMAP_URL` unset docapi starts and every
+route answers 503. Ids (GUID → canonical lower case, attachment id > 0), boxes (`MapController.parseBox`: ±85°, ≤ 5°),
+`zoom` 0..22, `limit` 1..2000 and `detail` 1..100000 are checked first (400). envmap's own 400 (the LakeMap file rules)
+is passed on with its message; 404 → `not_found`; 409 → `conflict`; anything else → 503 `unavailable` "Map data is
+temporarily unavailable". cproxy passes GET, POST and PATCH only, so update is PATCH and delete is POST `…/delete`.
+No role check on writes (same rule as the news admin: the editor page is admin-gated by the frontend). cproxy's 7 MiB
+body cap limits a file to about 5 MB.
+
+| Endpoint | envmap route | Notes |
+|----------|-----|-------|
+| `GET /envmap/lake/{guid}/shapes[?detail=]` | `GET /lake/{id}/shapes` | Contours (outline, river centre line) as a GeoJSON FeatureCollection, `features: []` when none. `Cache-Control: private, max-age=3600` |
+| `GET /envmap/shapes?bbox=w,s,e,n&zoom=[&limit=]` | `GET /shapes?west&south&east&north&zoom` | Contours crossing the box, no lake names (use `/map/shapes` for those). Cached 1 h |
+| `GET /envmap/lake/{guid}/barriers` | `GET /lake/{id}/barriers` | `{lakeId, waterfalls:[…], dams:[…]}`. Cached 1 h |
+| `GET /envmap/barriers?bbox=w,s,e,n[&limit=]` | `GET /barriers?…` | Dams and waterfalls as GeoJSON points. Cached 1 h |
+| `GET /envmap/lake/{guid}/maps` | `GET /lake/{id}/maps` | Attachments, oldest first, no bytes: `{id, type, typeName, kind, kindName, hasFile, source, author, link, label, location, lat, lon, tag, stamp}` |
+| `GET /envmap/lake/{guid}/maps/{id}` | `GET /lake/{id}/maps/{mapId}` | One attachment; 404 |
+| `GET /envmap/lake/{guid}/maps/{id}/file` | `GET …/file` | The bytes with envmap's `Content-Type` (images/PDF inline; other formats `Content-Disposition: attachment`) and `X-Content-Type-Options: nosniff`; 404 for a link entry |
+| `POST /envmap/lake/{guid}/maps` | `POST /lake/{id}/maps` | Body `{kind, label, data (base64), link, source, author, location, lat, lon, tag, stamp}`: 201 `created`, 200 `existing` (same file/link) |
+| `PATCH /envmap/lake/{guid}/maps/{id}` | `PUT /lake/{id}/maps/{mapId}` | Replaces the fields; no `data` keeps the file. 404, 409 |
+| `POST /envmap/lake/{guid}/maps/{id}/delete` | `DELETE /lake/{id}/maps/{mapId}` | 404 when not an attachment of this water body |
+
 ### Catch log — `/api/v1/catch` (1.36.0; PATCH and PNG/WebP 1.43.0)
 
 `CatchLogController`: the caller's own catch logs on the portal's tables and procedures. **Who** is the account
@@ -1334,7 +1361,8 @@ resilience4j:
 ```
 
 Plus `csnewsBreaker` (1.44.0; same window as `sqlBreaker`, `ignore-exceptions: [InvalidDocumentException]`), used
-programmatically by `CsNewsClient` for its calls to csnews-env — docapi's only upstream HTTP dependency.
+programmatically by `CsNewsClient` for its calls to csnews-env. `envBreaker` (1.45.0, `EnvClient` → env_service) and
+`envmapBreaker` (1.46.0, `EnvMapClient` → envmap; also ignores `EnvMapConflictException`) are built the same way.
 
 ## Logging (`logback-spring.xml`)
 
@@ -1412,6 +1440,7 @@ DB_URL=jdbc:sqlserver://host.docker.internal:1433;databaseName=your_database;enc
 DB_USERNAME=your_username
 DB_PASSWORD=your_password
 CSNEWS_URL=http://csnews-env-host:8091
+ENVMAP_URL=http://envmap-host:8094
 # DOTENV_PATH=/app/.env
 # JAVA_OPTS=-Xms256m -Xmx512m
 ```

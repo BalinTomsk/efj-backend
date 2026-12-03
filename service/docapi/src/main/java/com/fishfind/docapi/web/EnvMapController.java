@@ -1,0 +1,199 @@
+package com.fishfind.docapi.web;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fishfind.docapi.repo.EnvMapClient;
+import com.fishfind.docapi.repo.EnvMapRepository;
+import com.fishfind.docapi.service.ApiProblemException;
+import com.fishfind.docapi.service.InvalidDocumentException;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Map layers and lake attachments from the envmap service (1.46.0), the public face of envmap's internal
+ * {@code /api/v1/envmap/*} (frontend → cproxy → docapi → envmap).
+ * <ul>
+ *   <li>River viewer ({@code Resources/wfRiverViewer.aspx}): {@code GET /lake/{guid}/shapes[?detail=]} (contours:
+ *       outline, river centre line), {@code GET /shapes?bbox=&zoom=[&limit=]}, {@code GET /lake/{guid}/barriers} (dams,
+ *       waterfalls), {@code GET /barriers?bbox=[&limit=]}. {@code Cache-Control: private, max-age=3600}.</li>
+ *   <li>Lake "Maps" editor ({@code Editor/LakeMap.aspx}): {@code GET /lake/{guid}/maps}, {@code GET …/maps/{id}},
+ *       {@code GET …/maps/{id}/file}, {@code POST /lake/{guid}/maps} (create), {@code PATCH …/maps/{id}} (update),
+ *       {@code POST …/maps/{id}/delete}. cproxy passes GET, POST and PATCH only, so there is no PUT or DELETE here
+ *       ({@code SpotController} deletes the same way). Not cached: the editor must see its own writes.</li>
+ * </ul>
+ * Ids and boxes are checked here (a 400 never reaches envmap). The file rules (allowed extensions, kind, size) are
+ * envmap's; its 400 message is passed on. No role check on writes, the same rule as {@link NewsAdminController}: the
+ * editor page is admin-gated by the frontend. The 7 MiB body cap of cproxy limits a file to about 5 MB (base64).
+ * <p>The SQL Server map tiles for the app ({@link MapController}, {@code /api/v1/map/shapes}) stay as they are: they
+ * also carry the lake name, which envmap does not have.
+ */
+@RestController
+@RequestMapping(value = "/api/v1/envmap", produces = MediaType.APPLICATION_JSON_VALUE)
+public class EnvMapController {
+
+    static final int MAX_DETAIL = 100_000;
+    static final int MAX_LIMIT = 2000;
+
+    private static final CacheControl LAYER_CACHE = CacheControl.maxAge(3600, TimeUnit.SECONDS).cachePrivate();
+
+    private final EnvMapRepository repository;
+
+    public EnvMapController(EnvMapRepository repository) {
+        this.repository = repository;
+    }
+
+    // ---- river viewer layers ----------------------------------------------------------------------------------
+
+    @GetMapping("/lake/{guid}/shapes")
+    public ResponseEntity<ApiResponse<JsonNode>> lakeShapes(@PathVariable String guid,
+                                                            @RequestParam(required = false) String detail) {
+        String lake = RiverController.normalizeGuid(guid);
+        Integer d = optionalInt(detail, "detail", 1, MAX_DETAIL);
+        return cached(repository.lakeShapes(lake, d));
+    }
+
+    @GetMapping("/shapes")
+    public ResponseEntity<ApiResponse<JsonNode>> shapes(@RequestParam(required = false) String bbox,
+                                                        @RequestParam(required = false) String zoom,
+                                                        @RequestParam(required = false) String limit) {
+        double[] box = MapController.parseBox(bbox);
+        Integer z = optionalInt(zoom, "zoom", 0, MapController.MAX_ZOOM);
+        if (z == null) {
+            throw new InvalidDocumentException("zoom is required (0.." + MapController.MAX_ZOOM + ")");
+        }
+        return cached(repository.shapes(box[0], box[1], box[2], box[3], z, optionalInt(limit, "limit", 1, MAX_LIMIT)));
+    }
+
+    @GetMapping("/lake/{guid}/barriers")
+    public ResponseEntity<ApiResponse<JsonNode>> lakeBarriers(@PathVariable String guid) {
+        return cached(repository.lakeBarriers(RiverController.normalizeGuid(guid)));
+    }
+
+    @GetMapping("/barriers")
+    public ResponseEntity<ApiResponse<JsonNode>> barriers(@RequestParam(required = false) String bbox,
+                                                          @RequestParam(required = false) String limit) {
+        double[] box = MapController.parseBox(bbox);
+        return cached(repository.barriers(box[0], box[1], box[2], box[3], optionalInt(limit, "limit", 1, MAX_LIMIT)));
+    }
+
+    // ---- lake attachments (LakeMap editor) ------------------------------------------------------------------
+
+    @GetMapping("/lake/{guid}/maps")
+    public ApiResponse<JsonNode> maps(@PathVariable String guid) {
+        return ApiResponse.ok(repository.maps(RiverController.normalizeGuid(guid)));
+    }
+
+    @GetMapping("/lake/{guid}/maps/{mapId}")
+    public ApiResponse<JsonNode> map(@PathVariable String guid, @PathVariable String mapId) {
+        String lake = RiverController.normalizeGuid(guid);
+        int id = mapId(mapId);
+        return ApiResponse.ok(found(repository.map(lake, id), lake, id));
+    }
+
+    /** The stored bytes, with envmap's {@code Content-Type} and (for downloads) {@code Content-Disposition}. */
+    @GetMapping(value = "/lake/{guid}/maps/{mapId}/file", produces = MediaType.ALL_VALUE)
+    public ResponseEntity<byte[]> mapFile(@PathVariable String guid, @PathVariable String mapId) {
+        String lake = RiverController.normalizeGuid(guid);
+        int id = mapId(mapId);
+        EnvMapClient.FileReply file = repository.mapFile(lake, id);
+        if (file == null) {
+            throw notFound(lake, id);
+        }
+        ResponseEntity.BodyBuilder ok = ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .cacheControl(CacheControl.noCache().cachePrivate())
+                .header("X-Content-Type-Options", "nosniff");
+        if (file.contentDisposition() != null) {
+            ok.header(HttpHeaders.CONTENT_DISPOSITION, file.contentDisposition());
+        }
+        return ok.body(file.bytes());
+    }
+
+    /** 201 when created, 200 when the same file or link was already attached (its id is returned). */
+    @PostMapping(value = "/lake/{guid}/maps", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<JsonNode>> createMap(@PathVariable String guid,
+                                                           @RequestBody(required = false) JsonNode body) {
+        JsonNode result = repository.createMap(RiverController.normalizeGuid(guid), object(body));
+        boolean created = result != null && "created".equals(result.path("status").asText());
+        return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).body(ApiResponse.ok(result));
+    }
+
+    /** Replaces the fields; no {@code data} keeps the stored file. 404 unknown, 409 duplicate. */
+    @PatchMapping(value = "/lake/{guid}/maps/{mapId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<JsonNode> updateMap(@PathVariable String guid, @PathVariable String mapId,
+                                           @RequestBody(required = false) JsonNode body) {
+        String lake = RiverController.normalizeGuid(guid);
+        int id = mapId(mapId);
+        return ApiResponse.ok(found(repository.updateMap(lake, id, object(body)), lake, id));
+    }
+
+    @PostMapping("/lake/{guid}/maps/{mapId}/delete")
+    public ApiResponse<JsonNode> deleteMap(@PathVariable String guid, @PathVariable String mapId) {
+        String lake = RiverController.normalizeGuid(guid);
+        int id = mapId(mapId);
+        return ApiResponse.ok(found(repository.deleteMap(lake, id), lake, id));
+    }
+
+    // ---- checks ---------------------------------------------------------------------------------------------
+
+    private static ResponseEntity<ApiResponse<JsonNode>> cached(JsonNode doc) {
+        return ResponseEntity.ok().cacheControl(LAYER_CACHE).body(ApiResponse.ok(doc));
+    }
+
+    private static int mapId(String value) {
+        try {
+            int id = Integer.parseInt(value.trim());
+            if (id > 0) {
+                return id;
+            }
+        } catch (NumberFormatException ignored) {
+            // falls through to the 400
+        }
+        throw new InvalidDocumentException("map id must be a positive integer");
+    }
+
+    private static Integer optionalInt(String value, String name, int min, int max) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            int n = Integer.parseInt(value.trim());
+            if (n >= min && n <= max) {
+                return n;
+            }
+        } catch (NumberFormatException ignored) {
+            // falls through to the 400
+        }
+        throw new InvalidDocumentException(name + " must be an integer " + min + ".." + max);
+    }
+
+    private static JsonNode object(JsonNode body) {
+        if (body == null || !body.isObject()) {
+            throw new InvalidDocumentException("a JSON object body is required");
+        }
+        return body;
+    }
+
+    private static JsonNode found(JsonNode node, String lake, int id) {
+        if (node == null) {
+            throw notFound(lake, id);
+        }
+        return node;
+    }
+
+    private static ApiProblemException notFound(String lake, int id) {
+        return new ApiProblemException(HttpStatus.NOT_FOUND, "not_found", "No attachment " + id + " on water body " + lake);
+    }
+}
