@@ -1793,7 +1793,7 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
         <span class="specimen-label">Dams and waterfalls of one water body</span>
       </div>
       <div class="endpoint-body">
-        <p class="prose" style="margin:2px 0 14px;"><code>{lakeId, waterfalls:[&hellip;], dams:[&hellip;]}</code>, each <code>{id, name, type, CGNDB, chnFeatureId, cabdId, lat, lon, province, linkMethod, linkDistanceM}</code>; empty arrays when none.</p>
+        <p class="prose" style="margin:2px 0 14px;"><code>{lakeId, waterfalls:[&hellip;], dams:[&hellip;]}</code>, each <code>{id, name, type, CGNDB, chnFeatureId, cabdId, lat, lon, province, linkMethod, linkDistanceM, barDeg}</code>; empty arrays when none. <code>barDeg</code> is the map symbol rotation (0&ndash;179, CSS clockwise; <code>null</code> = no shape within 1 km).</p>
       </div>
     </div>
 
