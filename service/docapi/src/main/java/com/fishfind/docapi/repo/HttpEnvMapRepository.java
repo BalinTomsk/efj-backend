@@ -1,0 +1,74 @@
+package com.fishfind.docapi.repo;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+import java.util.Locale;
+
+/** {@link EnvMapRepository} over {@link EnvMapClient}: one envmap route per method, same path and query names. */
+public class HttpEnvMapRepository implements EnvMapRepository {
+
+    private final EnvMapClient client;
+
+    public HttpEnvMapRepository(EnvMapClient client) {
+        this.client = client;
+    }
+
+    private static String lake(String lakeId) {
+        return "/lake/" + EnvMapClient.enc(lakeId);
+    }
+
+    private static String box(double west, double south, double east, double north) {
+        return String.format(Locale.ROOT, "west=%s&south=%s&east=%s&north=%s", west, south, east, north);
+    }
+
+    @Override
+    public JsonNode lakeShapes(String lakeId, Integer detail) {
+        return client.get(lake(lakeId) + "/shapes" + (detail == null ? "" : "?detail=" + detail));
+    }
+
+    @Override
+    public JsonNode shapes(double west, double south, double east, double north, int zoom, Integer limit) {
+        return client.get("/shapes?" + box(west, south, east, north) + "&zoom=" + zoom
+                + (limit == null ? "" : "&limit=" + limit));
+    }
+
+    @Override
+    public JsonNode lakeBarriers(String lakeId) {
+        return client.get(lake(lakeId) + "/barriers");
+    }
+
+    @Override
+    public JsonNode barriers(double west, double south, double east, double north, Integer limit) {
+        return client.get("/barriers?" + box(west, south, east, north) + (limit == null ? "" : "&limit=" + limit));
+    }
+
+    @Override
+    public JsonNode maps(String lakeId) {
+        return client.get(lake(lakeId) + "/maps");
+    }
+
+    @Override
+    public JsonNode map(String lakeId, int mapId) {
+        return client.get(lake(lakeId) + "/maps/" + mapId);
+    }
+
+    @Override
+    public EnvMapClient.FileReply mapFile(String lakeId, int mapId) {
+        return client.getFile(lake(lakeId) + "/maps/" + mapId + "/file");
+    }
+
+    @Override
+    public JsonNode createMap(String lakeId, JsonNode body) {
+        return client.send("POST", lake(lakeId) + "/maps", body);
+    }
+
+    @Override
+    public JsonNode updateMap(String lakeId, int mapId, JsonNode body) {
+        return client.send("PUT", lake(lakeId) + "/maps/" + mapId, body);
+    }
+
+    @Override
+    public JsonNode deleteMap(String lakeId, int mapId) {
+        return client.send("DELETE", lake(lakeId) + "/maps/" + mapId, null);
+    }
+}

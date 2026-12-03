@@ -91,6 +91,15 @@ resilience4j:
         wait-duration-in-open-state: 30s
         ignore-exceptions:
           - com.fishfind.docapi.service.InvalidDocumentException
+      # 1.46.0: the envmap service (map layers, lake attachments). A 409 duplicate is an answer, not a fault.
+      envmapBreaker:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        ignore-exceptions:
+          - com.fishfind.docapi.service.InvalidDocumentException
+          - com.fishfind.docapi.repo.EnvMapConflictException
 
 management:
   server:

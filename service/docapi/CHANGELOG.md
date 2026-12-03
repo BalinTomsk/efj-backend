@@ -2,7 +2,18 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
-- 2026-11-25: **1.45.1 (built, not deployed) — the SQL Server water/weather reads are gone.** Since env_service plan
+- 2026-12-03: **1.46.0 (deployed by CI on merge) — map layers and lake attachments through the envmap service.** New
+  `EnvMapController` at `/api/v1/envmap/*`: the river viewer's layers (contours from `Lake_Shape`, dams, waterfalls; per
+  water body and per box) and the lake "Maps" editor's attachments (list, one, file, create, update, delete) from the new
+  envmap service (`efcs-backend/service/envmap`, csnode, MySQL `envmap`). Added `EnvMapClient` (`ENVMAP_URL`, connect
+  2 s / request 8 s, own breaker `envmapBreaker`, GET retried once on a connect failure), `EnvMapRepository` /
+  `HttpEnvMapRepository`, `EnvMapConfig` (every profile; `ENVMAP_URL` unset = 503, docapi still starts),
+  `EnvMapUnavailableException` (503) and `EnvMapConflictException` (409). Writes use POST/PATCH (`…/delete` for delete)
+  because cproxy passes GET, POST and PATCH only. `/api/v1/map/shapes` (SQL Server, with lake names) is unchanged.
+  `ENVMAP_URL=http://<csnode-vpc>:8094` added to the droplet's env file on 2026-12-03 (backup `docapi.env.bak-preenvmap`). Tests: `EnvMapClientTest`,
+  `EnvMapControllerTest`.
+
+- 2026-11-25: **1.45.1 (deployed; found live on jnode 2026-12-03) — the SQL Server water/weather reads are gone.** Since env_service plan
   step 7 the water and weather tables in SQL Server are frozen, so a read of them would show yesterday's data as
   current. Removed: `JdbcForecastQueryRepository` (it served nothing since 1.45.0; its tests went with it,
   `ForecastRepositoryTest` keeps the cache tests), `JdbcRiverQueryRepository.weather` / `WEATHER_SQL`

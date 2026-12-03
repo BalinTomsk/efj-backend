@@ -1,0 +1,40 @@
+package com.fishfind.docapi.repo;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+/**
+ * The map layers of the river viewer and the attachments of the lake "Maps" editor (1.46.0), all from the envmap
+ * service. Ids are canonical lower-case GUIDs and positive attachment ids, checked by {@code EnvMapController}.
+ */
+public interface EnvMapRepository {
+
+    /** The water body's contours (GeoJSON FeatureCollection; empty {@code features} when none). */
+    JsonNode lakeShapes(String lakeId, Integer detail);
+
+    /** The contours crossing a box, simplified for {@code zoom}. */
+    JsonNode shapes(double west, double south, double east, double north, int zoom, Integer limit);
+
+    /** {@code {lakeId, waterfalls:[…], dams:[…]}}. */
+    JsonNode lakeBarriers(String lakeId);
+
+    /** Dams and waterfalls inside a box as GeoJSON points. */
+    JsonNode barriers(double west, double south, double east, double north, Integer limit);
+
+    /** The attachments of a water body, oldest first, without bytes. */
+    JsonNode maps(String lakeId);
+
+    /** One attachment, or {@code null} when it is not one of this water body. */
+    JsonNode map(String lakeId, int mapId);
+
+    /** The bytes of one attachment, or {@code null} (unknown id, or a link entry). */
+    EnvMapClient.FileReply mapFile(String lakeId, int mapId);
+
+    /** Adds a file or link: {@code {lakeId, id, status: created|existing}}. */
+    JsonNode createMap(String lakeId, JsonNode body);
+
+    /** Replaces the fields: {@code {lakeId, id, status: updated}}, or {@code null} when unknown. */
+    JsonNode updateMap(String lakeId, int mapId, JsonNode body);
+
+    /** {@code {lakeId, id, status: deleted}}, or {@code null} when unknown. */
+    JsonNode deleteMap(String lakeId, int mapId);
+}
