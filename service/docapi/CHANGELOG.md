@@ -2,6 +2,14 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-05: **1.47.0 (not deployed) — the older map routes read envmap.** `/api/v1/map/shapes`,
+  `/api/v1/river/barriers/{guid}` and the `waterfalls` / `dams` of `/api/v1/river/description/{guid}` now come from the
+  envmap service; SQL Server supplies existence, names and types through the new `dbo.fn_lake_names_json` (envfish-db),
+  which **must be applied before this version is deployed**. Answer shapes are unchanged. envmap down: 503 for the first
+  two; the description is answered without the two arrays. Added `LakeNameRepository` / `JdbcLakeNameRepository`,
+  `EnvMapMapQueryRepository`, `EnvMapRiverQueryRepository`; removed `JdbcMapQueryRepository` and the
+  `fn_lake_barriers_json` read. Tests: `MapRepositoryTest` (rewritten), `EnvMapRiverQueryRepositoryTest`.
+
 - 2026-12-03: **1.46.0 (deployed by CI on merge) — map layers and lake attachments through the envmap service.** New
   `EnvMapController` at `/api/v1/envmap/*`: the river viewer's layers (contours from `Lake_Shape`, dams, waterfalls; per
   water body and per box) and the lake "Maps" editor's attachments (list, one, file, create, update, delete) from the new
