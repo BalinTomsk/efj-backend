@@ -48,13 +48,55 @@ class NewsAdminControllerTest {
     @MockBean(name = "newsStore")
     private NewsDocumentCache newsStore;
 
+    @Test
+    void draftRequiresAdminRoleBeforeCallingRepository() throws Exception {
+        for (String role : new String[] {"guest", "user", "unknown"}) {
+            mockMvc.perform(post("/api/v1/news/admin/draft").header(ViewerRole.HEADER, role))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("forbidden"));
+        }
+        mockMvc.perform(post("/api/v1/news/admin/draft"))
+                .andExpect(status().isForbidden());
+        verify(commandRepository, never()).createDraft();
+    }
+
+    @Test
+    void publishRequiresAdminRoleBeforeCallingRepository() throws Exception {
+        for (String role : new String[] {"guest", "user", "unknown"}) {
+            mockMvc.perform(patch("/api/v1/news/admin/" + ID)
+                            .header(ViewerRole.HEADER, role)
+                            .contentType("application/json").content("{\"title\":\"A Title\"}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("forbidden"));
+        }
+        mockMvc.perform(patch("/api/v1/news/admin/" + ID)
+                        .contentType("application/json").content("{\"title\":\"A Title\"}"))
+                .andExpect(status().isForbidden());
+        verify(commandRepository, never()).publish(any());
+    }
+
+    @Test
+    void photoRequiresAdminRoleBeforeCallingRepository() throws Exception {
+        for (String role : new String[] {"guest", "user", "unknown"}) {
+            mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/0")
+                            .header(ViewerRole.HEADER, role)
+                            .contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("forbidden"));
+        }
+        mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/0")
+                        .contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
+                .andExpect(status().isForbidden());
+        verify(commandRepository, never()).updatePhoto(anyString(), anyInt(), any(), any(), any());
+    }
+
     // ---- POST /draft ----
 
     @Test
     void createDraftReturns201WithTheNewId() throws Exception {
         when(commandRepository.createDraft()).thenReturn(ID);
 
-        mockMvc.perform(post("/api/v1/news/admin/draft"))
+        mockMvc.perform(post("/api/v1/news/admin/draft").header(ViewerRole.HEADER, "admin"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.id").value(ID))
                 .andExpect(jsonPath("$.error").doesNotExist());
@@ -76,7 +118,7 @@ class NewsAdminControllerTest {
                 + "\"fish2Id\":\"  F2000000-0000-0000-0000-0000000000F2  \"}";
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json").content(body))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(ID))
                 .andExpect(jsonPath("$.data.action").value("updated"))
@@ -111,7 +153,7 @@ class NewsAdminControllerTest {
     @Test
     void publishNonGuidLakeIdIs400NamingTheFieldAndRepositoryIsNeverCalled() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json")
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json")
                         .content("{\"title\":\"A Title\",\"lakeId\":\"Clove Lake\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("invalid_document"))
@@ -123,7 +165,7 @@ class NewsAdminControllerTest {
     void publishNonGuidFishIdIs400NamingTheField() throws Exception {
         for (String field : new String[] {"fish1Id", "fish2Id", "fish3Id"}) {
             mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                            .contentType("application/json")
+                            .header(ViewerRole.HEADER, "admin").contentType("application/json")
                             .content("{\"title\":\"A Title\",\"" + field + "\":\"not-a-guid\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.message").value(org.hamcrest.Matchers.containsString(field)));
@@ -136,7 +178,7 @@ class NewsAdminControllerTest {
         when(commandRepository.publish(any())).thenReturn(new PublishResult(ID, "updated"));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json")
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json")
                         .content("{\"title\":\"A Title\",\"lakeId\":\"   \",\"fish1Id\":\"\",\"fish2Id\":null}"))
                 .andExpect(status().isOk());
 
@@ -154,7 +196,7 @@ class NewsAdminControllerTest {
         when(commandRepository.publish(any())).thenReturn(new PublishResult(ID, "updated"));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json").content("{\"title\":\"A Title\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"title\":\"A Title\"}"))
                 .andExpect(status().isOk());
 
         verify(queryRepository).clear();
@@ -164,7 +206,7 @@ class NewsAdminControllerTest {
     @Test
     void publishMissingTitleIs400AndRepositoryIsNeverCalled() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json").content("{\"author\":\"An Author\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"author\":\"An Author\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("invalid_document"))
                 .andExpect(jsonPath("$.data").doesNotExist());
@@ -174,14 +216,14 @@ class NewsAdminControllerTest {
     @Test
     void publishBlankTitleIs400() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json").content("{\"title\":\"   \"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"title\":\"   \"}"))
                 .andExpect(status().isBadRequest());
         verify(commandRepository, never()).publish(any());
     }
 
     @Test
     void publishMissingBodyIs400() throws Exception {
-        mockMvc.perform(patch("/api/v1/news/admin/" + ID).contentType("application/json"))
+        mockMvc.perform(patch("/api/v1/news/admin/" + ID).header(ViewerRole.HEADER, "admin").contentType("application/json"))
                 .andExpect(status().isBadRequest());
         verify(commandRepository, never()).publish(any());
     }
@@ -189,7 +231,7 @@ class NewsAdminControllerTest {
     @Test
     void publishMalformedJsonIs400() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json").content("{not json"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{not json"))
                 .andExpect(status().isBadRequest());
         verify(commandRepository, never()).publish(any());
     }
@@ -197,7 +239,7 @@ class NewsAdminControllerTest {
     @Test
     void publishInvalidIdIs400() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/not-a-guid")
-                        .contentType("application/json").content("{\"title\":\"A Title\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"title\":\"A Title\"}"))
                 .andExpect(status().isBadRequest());
         verify(commandRepository, never()).publish(any());
     }
@@ -207,7 +249,7 @@ class NewsAdminControllerTest {
         when(commandRepository.publish(any())).thenReturn(new PublishResult(ID, "inserted"));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json").content("{\"title\":\"A Title\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"title\":\"A Title\"}"))
                 .andExpect(status().isOk());
 
         org.mockito.ArgumentCaptor<NewsAdminPublishRequest> captor =
@@ -222,7 +264,7 @@ class NewsAdminControllerTest {
         when(commandRepository.publish(any())).thenReturn(new PublishResult(ID, "inserted"));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json")
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json")
                         .content("{\"title\":\"A Title\",\"stamp\":\"2099-01-01T00:00:00\"}"))
                 .andExpect(status().isOk());
 
@@ -238,7 +280,7 @@ class NewsAdminControllerTest {
         when(commandRepository.publish(any())).thenReturn(new PublishResult(ID, "inserted"));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json")
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json")
                         .content("{\"title\":\"A Title\",\"stamp\":\"2022-03-15T00:00:00\"}"))
                 .andExpect(status().isOk());
 
@@ -253,7 +295,7 @@ class NewsAdminControllerTest {
         when(commandRepository.publish(any())).thenReturn(new PublishResult(ID, "inserted"));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID)
-                        .contentType("application/json")
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json")
                         .content("{\"title\":\"A Title\",\"stamp\":\"1999-12-31T23:59:59\"}"))
                 .andExpect(status().isOk());
 
@@ -276,7 +318,7 @@ class NewsAdminControllerTest {
                 + "\",\"author\":\"Credit\",\"alt\":\"Alt Text\"}";
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/0")
-                        .contentType("application/json").content(body))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(ID))
                 .andExpect(jsonPath("$.data.index").value(0))
@@ -293,7 +335,7 @@ class NewsAdminControllerTest {
                 .thenReturn(new PhotoUpdateResult(true, true));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/1")
-                        .contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
                 .andExpect(status().isOk());
 
         verify(commandRepository).updatePhoto(eq(ID), eq(1), any(), eq(null), eq(null));
@@ -305,7 +347,7 @@ class NewsAdminControllerTest {
                 .thenReturn(new PhotoUpdateResult(true, true));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/0")
-                        .contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
                 .andExpect(status().isOk());
 
         verify(queryRepository).clear();
@@ -318,7 +360,7 @@ class NewsAdminControllerTest {
                 .thenReturn(new PhotoUpdateResult(false, false));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/0")
-                        .contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
                 .andExpect(status().isNotFound());
 
         verify(queryRepository, never()).clear();
@@ -328,7 +370,7 @@ class NewsAdminControllerTest {
     @Test
     void photoUpdateOutOfRangeIndexIs400AndRepositoryIsNeverCalled() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/3")
-                        .contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
                 .andExpect(status().isBadRequest());
         verify(commandRepository, never()).updatePhoto(anyString(), anyInt(), any(), any(), any());
     }
@@ -336,7 +378,7 @@ class NewsAdminControllerTest {
     @Test
     void photoUpdateMissingPhotoBase64Is400() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/0")
-                        .contentType("application/json").content("{}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{}"))
                 .andExpect(status().isBadRequest());
         verify(commandRepository, never()).updatePhoto(anyString(), anyInt(), any(), any(), any());
     }
@@ -344,7 +386,7 @@ class NewsAdminControllerTest {
     @Test
     void photoUpdateInvalidBase64Is400() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/0")
-                        .contentType("application/json").content("{\"photoBase64\":\"not base64!!\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"photoBase64\":\"not base64!!\"}"))
                 .andExpect(status().isBadRequest());
         verify(commandRepository, never()).updatePhoto(anyString(), anyInt(), any(), any(), any());
     }
@@ -355,7 +397,7 @@ class NewsAdminControllerTest {
                 .thenReturn(new PhotoUpdateResult(false, false));
 
         mockMvc.perform(patch("/api/v1/news/admin/" + ID + "/photo/0")
-                        .contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("not_found"));
     }
@@ -363,7 +405,7 @@ class NewsAdminControllerTest {
     @Test
     void photoUpdateInvalidIdIs400() throws Exception {
         mockMvc.perform(patch("/api/v1/news/admin/not-a-guid/photo/0")
-                        .contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
+                        .header(ViewerRole.HEADER, "admin").contentType("application/json").content("{\"photoBase64\":\"AAAA\"}"))
                 .andExpect(status().isBadRequest());
         verify(commandRepository, never()).updatePhoto(anyString(), anyInt(), any(), any(), any());
     }

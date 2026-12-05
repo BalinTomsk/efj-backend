@@ -15,6 +15,7 @@ import com.fishfind.docapi.repo.NewsDocumentCache;
 import com.fishfind.docapi.repo.NewsQueryCache;
 import com.fishfind.docapi.repo.NewsQueryRepository;
 import com.fishfind.docapi.service.DocumentNotFoundException;
+import com.fishfind.docapi.service.ApiProblemException;
 import com.fishfind.docapi.service.InvalidDocumentException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -50,12 +52,9 @@ import java.util.regex.Pattern;
  * see {@code NewsDocumentService}). The {@code /admin} prefix keeps this surface visually and
  * structurally separate from both.
  *
- * <p>No admin check happens here. The frontend page is already admin-gated server-side
- * ({@code Page_Load} redirects a non-admin before rendering), and every other write endpoint on this
- * service (river-fish upsert, description/source/mouth patch, regulation upsert) follows the same
- * rule: the gateway's signed JWT proves the caller is a genuine, signed-in site session, and the
- * frontend decides who is allowed to reach the page that calls it. Adding a second admin check here
- * would duplicate a decision this service has no independent way to make correctly.
+ * <p>Only an admin may call these writes. cproxy derives the trusted {@code X-Fish-Role} from its
+ * verified credential and account mirror, stripping any caller-supplied copy. A missing or unknown
+ * role fails closed. The frontend also gates its editor page.
  *
  * <ul>
  *   <li>{@code POST /api/v1/news/admin/draft} — purge stale drafts, create a fresh one;</li>
@@ -116,6 +115,12 @@ public class NewsAdminController {
         log.info("News caches evicted after an admin write");
     }
 
+    private static void requireAdmin(String role) {
+        if (ViewerRole.fromHeader(role) != ViewerRole.ADMIN) {
+            throw new ApiProblemException(HttpStatus.FORBIDDEN, "forbidden", "Admin access is required");
+        }
+    }
+
     /**
      * Purges every unpublished draft and creates a fresh one -- the gateway equivalent of
      * {@code AddNews.aspx.cs}'s old {@code Page_Load}, which ran the same purge-then-insert every
@@ -125,7 +130,9 @@ public class NewsAdminController {
      */
     @PostMapping("/draft")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<JsonNode> createDraft() {
+    public ApiResponse<JsonNode> createDraft(
+            @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
         String id = commandRepository.createDraft();
         ObjectNode node = objectMapper.createObjectNode();
         node.put("id", id);
@@ -148,7 +155,9 @@ public class NewsAdminController {
      * @throws InvalidDocumentException if the body is missing/malformed or {@code title} is blank (→ 400)
      */
     @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiResponse<JsonNode> publish(@PathVariable String id, @RequestBody(required = false) String body) {
+    public ApiResponse<JsonNode> publish(@PathVariable String id, @RequestBody(required = false) String body,
+                                         @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
         String newsId = requireGuid(id);
         JsonNode fields = requireObject(body);
 
@@ -200,7 +209,9 @@ public class NewsAdminController {
      */
     @PatchMapping(value = "/{id}/photo/{index}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<JsonNode> updatePhoto(@PathVariable String id, @PathVariable int index,
-                                             @RequestBody(required = false) String body) {
+                                             @RequestBody(required = false) String body,
+                                             @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
         String newsId = requireGuid(id);
         if (index < 0 || index > 2) {
             throw new InvalidDocumentException("index must be 0, 1, or 2");
