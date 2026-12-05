@@ -206,13 +206,13 @@ already exists in `envfish-db`; see [Data access](#data-access)):
   counts every inflow. The path GUID is normalized first (36-char, 32-hex or braced); anything else ⇒ 400 with
   no SQL. Not to be confused with `dbo.fn_lake_tributary_json`, the editor's Tributary-tab export, which
   lists the rows a water body owns (the other direction) and has no endpoint.
-- `GET /api/v1/river/barriers/{guid}` (1.24.0) — the waterfalls and dams of one water body, via
-  `dbo.fn_lake_barriers_json` (envfish-db #70, `unit_test@LakeBarriersJson.sql`; on production since the NB/NS
-  CHN import): `{guid, lakeName, waterfalls, dams}`, each item `{id, name, type, CGNDB, chnFeatureId, cabdId, lat,
+- `GET /api/v1/river/barriers/{guid}` (1.24.0) — the waterfalls and dams of one water body, from the envmap service
+  since 1.47.0, the name and existence from `dbo.fn_lake_names_json`: `{guid, lakeName, waterfalls, dams}`, each item `{id, name, type, CGNDB, chnFeatureId, cabdId, lat,
   lon, province, linkMethod, linkDistanceM}`, named ones first (unnamed CHN/NHN ones carry `name: null`). Empty
   arrays, never 404, when the water body has none; unknown GUID ⇒ 404; malformed ⇒ 400 with no SQL (same
-  normalization as `tributaries`). The same two arrays are in `GET /river/description/{guid}` (`waterfalls`, `dams`;
-  added to `dbo.fn_lake_view_json` in envfish-db, no Java change).
+  normalization as `tributaries`); envmap down ⇒ 503. The same two arrays are in `GET /river/description/{guid}`
+  (`waterfalls`, `dams`; docapi replaces the ones `dbo.fn_lake_view_json` builds), and are left out of it, never sent
+  empty, when envmap is down.
 - `PATCH /api/v1/river/source/{guid}` / `PATCH /api/v1/river/mouth/{guid}` — the write counterparts: a
   JSON **merge patch** of that tab's editable fields on `Editor/EditLakeLink.aspx` (`ButtonSubmit_Click`)
   — `lat`, `lon`, `elevation`, `country`, `state`, `county`, `city`, `district`, `municipality`,
@@ -413,7 +413,7 @@ repository is called (400 `invalid_document`, never a SQL error on the shared `s
 
 | Endpoint | SQL | Notes |
 |----------|-----|-------|
-| `GET /map/shapes?bbox=west,south,east,north&zoom=&limit=` | `SELECT dbo.fn_shapes_bbox_geojson(?, ?, ?, ?, ?, ?)` | The `dbo.Lake_Shape` shapes (lake outlines, river lines) crossing the box, found through the `SIDX_Lake_Shape` spatial index: `{type:"FeatureCollection", bbox, zoom, toleranceM, truncated, features:[{type:"Feature", properties:{id, lakeId, lakeName, locType, kind}, geometry}]}`, `kind` `line`/`outline`/`shape`, geometry LineString / MultiLineString / Polygon / MultiPolygon in [lon, lat]. Each shape is simplified (geography `Reduce`) to one 256-px web-map pixel at `zoom` and the box's middle latitude (`toleranceM`), and left out when its length / perimeter is under two pixels; shapes are whole, not clipped. `bbox` required: four numbers, west < east, south < north, latitudes ±85, at most 5° each way, no antimeridian crossing, rounded to 1e-5°; `zoom` required 0..22; a box over 4,096 px across at that zoom is a 400 (ask per tile). `limit` default 500, cap 2000, longest first; `truncated` = more shapes crossed the box. Empty box ⇒ empty `features` (never 404). Without the `jdbc` profile every box is empty. |
+| `GET /map/shapes?bbox=west,south,east,north&zoom=&limit=` | envmap `/shapes` + `SELECT dbo.fn_lake_names_json(?)` | Lake outlines and river lines in the box: `{type:"FeatureCollection", bbox, zoom, toleranceM, truncated, features:[{type:"Feature", properties:{id, lakeId, lakeName, locType, kind}, geometry}]}`, `kind` `line`/`outline`/`shape`, geometry LineString / MultiLineString / Polygon / MultiPolygon in [lon, lat]. Since 1.47.0 the shapes come from envmap (`fn_shapes_bbox_geojson`, MySQL): chosen by their bounding rectangle, simplified in degrees to about one 256-px web-map pixel at `zoom` (`toleranceM`), left out when shorter than two pixels, whole, not clipped; docapi adds the name and type, drops water bodies SQL Server does not know (so an answer can hold fewer than `limit` although `truncated`) and splits a `GeometryCollection` into one feature per part. `bbox` required: four numbers, west < east, south < north, latitudes ±85, at most 5° each way, no antimeridian crossing, rounded to 1e-5°; `zoom` required 0..22; a box over 4,096 px across at that zoom is a 400 (ask per tile). `limit` default 500, cap 2000, longest first. Empty box ⇒ empty `features` (never 404); envmap down ⇒ 503. Cached 30 min. Without the `jdbc` profile every box is empty. |
 
 ### Envmap — `/api/v1/envmap` (1.46.0)
 
@@ -1188,7 +1188,7 @@ The river lookups are delegated to `RiverQueryRepository`, same pattern. Two imp
 | Query | SQL | Returns |
 |-------|-----|---------|
 | next un-processed water body | `SELECT dbo.fn_river_unfished_json(?, ?, ?)` | one JSON object, parsed to `JsonNode` |
-| water-body description | `SELECT dbo.fn_lake_view_json(?)` | one JSON object, parsed to `JsonNode`, or `null` if the function returns NULL/blank |
+| water-body description | `SELECT dbo.fn_lake_view_json(?)` | one JSON object, parsed to `JsonNode`, or `null` if the function returns NULL/blank; since 1.47.0 its `waterfalls` / `dams` are replaced with envmap's (left out when envmap is down) |
 
 **Interface:** `JsonNode unfished(String country, String state, int river)` and
 `JsonNode description(String lakeId)`.

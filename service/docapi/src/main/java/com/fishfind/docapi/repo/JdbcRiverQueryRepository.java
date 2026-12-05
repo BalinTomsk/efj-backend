@@ -166,9 +166,6 @@ public class JdbcRiverQueryRepository implements RiverQueryRepository {
         throw new RuntimeException("SQL river-tributaries query failed for id " + lakeId, ex);
     }
 
-    /** The waterfalls and dams of one water body (1.24.0); live on docapi's database since envfish-db #70. */
-    static final String BARRIERS_SQL = "SELECT dbo.fn_lake_barriers_json(?)";
-
     /**
      * Fishing spots and visible catch logs with a position, for the app's map (1.38.0): the same two sources as the
      * website's river map (wfRiverViewer.aspx GetFishPoints / GetCatchMemoPoints), on existing objects only. Parameters:
@@ -203,13 +200,12 @@ public class JdbcRiverQueryRepository implements RiverQueryRepository {
         throw new UnsupportedOperationException("The Weather tab is served by env_service (EnvRiverQueryRepository)");
     }
 
+    /**
+     * Not served here: waterfalls and dams come from the envmap service ({@link EnvMapRiverQueryRepository}, 1.47.0).
+     */
     @Override
-    @Retry(name = "sqlRetry")
-    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "barriersFallback")
     public JsonNode barriers(String lakeId) {
-        List<String> rows = jdbc.query(BARRIERS_SQL, ps -> ps.setString(1, lakeId), (rs, i) -> rs.getString(1));
-        String json = rows.isEmpty() ? null : rows.get(0);
-        return (json == null || json.isBlank()) ? null : parse(json);
+        throw new UnsupportedOperationException("Waterfalls and dams come from envmap (EnvMapRiverQueryRepository)");
     }
 
     @Override
@@ -231,12 +227,6 @@ public class JdbcRiverQueryRepository implements RiverQueryRepository {
     @SuppressWarnings("unused")
     public JsonNode mapPointsFallback(String lakeId, String viewerId, boolean admin, Throwable ex) {
         throw new RuntimeException("SQL river-map-points query failed for id " + lakeId, ex);
-    }
-
-    /** Circuit-breaker fallback for {@link #barriers}. */
-    @SuppressWarnings("unused")
-    public JsonNode barriersFallback(String lakeId, Throwable ex) {
-        throw new RuntimeException("SQL river-barriers query failed for id " + lakeId, ex);
     }
 
     @Override

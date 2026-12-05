@@ -36,8 +36,8 @@ import java.util.concurrent.TimeUnit;
  * Ids and boxes are checked here (a 400 never reaches envmap). The file rules (allowed extensions, kind, size) are
  * envmap's; its 400 message is passed on. No role check on writes, the same rule as {@link NewsAdminController}: the
  * editor page is admin-gated by the frontend. The 7 MiB body cap of cproxy limits a file to about 5 MB (base64).
- * <p>The SQL Server map tiles for the app ({@link MapController}, {@code /api/v1/map/shapes}) stay as they are: they
- * also carry the lake name, which envmap does not have.
+ * <p>The app's map tiles ({@link MapController}, {@code /api/v1/map/shapes}) are these shapes plus the water-body name
+ * and type from SQL Server, which envmap does not have.
  */
 @RestController
 @RequestMapping(value = "/api/v1/envmap", produces = MediaType.APPLICATION_JSON_VALUE)

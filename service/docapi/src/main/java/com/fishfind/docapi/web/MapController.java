@@ -16,9 +16,9 @@ import java.util.concurrent.TimeUnit;
  * Map data for the envfish-droid app (1.33.0, TODO P0-10).
  * <ul>
  *   <li>{@code GET /api/v1/map/shapes?bbox=west,south,east,north&zoom=&limit=} — the water-body shapes
- *       ({@code dbo.Lake_Shape}: lake outlines, river lines) crossing the box as a GeoJSON FeatureCollection,
- *       each shape simplified to one screen pixel at {@code zoom} and left out when under two pixels long
- *       ({@code dbo.fn_shapes_bbox_geojson}).</li>
+ *       (lake outlines, river lines) in the box as a GeoJSON FeatureCollection, each shape simplified to one screen
+ *       pixel at {@code zoom} and left out when under two pixels long: the envmap service's shapes with the water-body
+ *       names from SQL Server ({@code EnvMapMapQueryRepository}, 1.47.0).</li>
  * </ul>
  * Every argument is validated before the repository is called (a 400, never a SQL error on the shared
  * {@code sqlBreaker}). A box may span at most {@value #MAX_SPAN_DEG}° and at most {@value #MAX_PIXELS} pixels at the

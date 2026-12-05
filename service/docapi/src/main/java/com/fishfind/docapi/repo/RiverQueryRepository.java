@@ -76,7 +76,7 @@ public interface RiverQueryRepository {
 
     /**
      * The waterfalls and dams of one water body (1.24.0), from the CHN / NHN / FWA imports and CGNDB. Backed by
-     * {@code dbo.fn_lake_barriers_json}.
+     * from the envmap service ({@link EnvMapRiverQueryRepository}, 1.47.0).
      *
      * @param lakeId the water body's canonical GUID
      * @return {@code {guid, lakeName, waterfalls:[...], dams:[...]}} — each item {@code {id, name, type, CGNDB,
