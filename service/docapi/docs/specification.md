@@ -73,6 +73,10 @@ mutations for `fishfind-frontend`'s `Editor/AddNews.aspx` authoring page, MySQL-
 production**, see `CLAUDE.md` → "News-admin writes" for the `portos` grant gap and the control-panel
 script that unblocks it):
 
+All three writes require cproxy's verified `X-Fish-Role: admin`. A missing, unknown, guest, or user
+role returns `403 forbidden` before validation or repository calls. cproxy strips caller-supplied
+role headers before stamping its own; docapi must remain reachable only through that trusted path.
+
 | Verb | Path | Success status | Response `data` |
 |------|------|----------------|-----------------|
 | `POST` | `/api/v1/news/admin/draft` | 201 | `{ id }` — purges every unpublished draft, inserts one fresh placeholder draft, returns its id |

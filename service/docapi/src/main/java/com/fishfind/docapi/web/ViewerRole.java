@@ -17,8 +17,8 @@ import java.util.Locale;
  * restricted role: a request that did not come through cproxy (a hand-run {@code curl} on the box, a
  * cproxy older than 0.17.0) gets the guest window rather than the full list.
  *
- * <p>Today this drives {@code GET /news/list} only — the order (admin: last edited; everyone else: article
- * date) and the guest cap. See {@link NewsController#list}.
+ * <p>This drives {@code GET /news/list} ordering and guest limits and authorizes the three
+ * {@code /news/admin} writes. See {@link NewsController#list} and {@link NewsAdminController}.
  */
 public enum ViewerRole {
     GUEST,
