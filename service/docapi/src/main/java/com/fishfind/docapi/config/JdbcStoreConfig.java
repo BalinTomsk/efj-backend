@@ -18,7 +18,11 @@ import com.fishfind.docapi.repo.JdbcRiverQueryRepository;
 import com.fishfind.docapi.repo.CachingForecastQueryRepository;
 import com.fishfind.docapi.repo.ForecastQueryRepository;
 import com.fishfind.docapi.repo.CachingMapQueryRepository;
-import com.fishfind.docapi.repo.JdbcMapQueryRepository;
+import com.fishfind.docapi.repo.EnvMapMapQueryRepository;
+import com.fishfind.docapi.repo.EnvMapRepository;
+import com.fishfind.docapi.repo.EnvMapRiverQueryRepository;
+import com.fishfind.docapi.repo.JdbcLakeNameRepository;
+import com.fishfind.docapi.repo.LakeNameRepository;
 import com.fishfind.docapi.repo.JdbcNewsNearRepository;
 import com.fishfind.docapi.repo.NewsNearRepository;
 import com.fishfind.docapi.repo.MapQueryRepository;
@@ -183,16 +187,28 @@ public class JdbcStoreConfig {
     }
 
     /**
-     * What {@code RiverController} injects (1.45.0): the Weather tab from env_service, every other river query from
-     * {@link #jdbcRiverQueryRepository} (the proxied bean, so its retry and breaker still apply). {@code @Primary}
-     * because two beans implement the interface.
+     * What {@code RiverController} injects: waterfalls and dams from the envmap service (1.47.0), the Weather tab from
+     * env_service (1.45.0), every other river query from {@link #jdbcRiverQueryRepository} (the proxied bean, so its
+     * retry and breaker still apply). {@code @Primary} because two beans implement the interface.
      */
     @Bean
     @Primary
     public RiverQueryRepository riverQueryRepository(
             @Qualifier("jdbcRiverQueryRepository") RiverQueryRepository jdbcRiverQueryRepository,
-            JdbcTemplate jdbc, EnvClient envClient, ObjectMapper objectMapper) {
-        return new EnvRiverQueryRepository(jdbcRiverQueryRepository, jdbc, envClient, objectMapper);
+            JdbcTemplate jdbc, EnvClient envClient, LakeNameRepository lakeNameRepository,
+            EnvMapRepository envMapRepository, ObjectMapper objectMapper) {
+        return new EnvMapRiverQueryRepository(
+                new EnvRiverQueryRepository(jdbcRiverQueryRepository, jdbc, envClient, objectMapper),
+                lakeNameRepository, envMapRepository, objectMapper);
+    }
+
+    /**
+     * Water-body names for the map layers that come from envmap ({@code dbo.fn_lake_names_json}, 1.47.0), its own bean
+     * so Resilience4j can proxy it (Resilience4j advises only Spring-managed beans).
+     */
+    @Bean
+    public LakeNameRepository lakeNameRepository(JdbcTemplate jdbc, ObjectMapper objectMapper) {
+        return new JdbcLakeNameRepository(jdbc, objectMapper);
     }
 
     /**
@@ -219,15 +235,6 @@ public class JdbcStoreConfig {
     }
 
     /**
-     * The SQL-backed map repository (1.33.0, {@code /api/v1/map/shapes}), its own bean so Resilience4j can proxy it
-     * (Resilience4j advises only Spring-managed beans).
-     */
-    @Bean
-    public MapQueryRepository jdbcMapQueryRepository(JdbcTemplate jdbc, ObjectMapper objectMapper) {
-        return new JdbcMapQueryRepository(jdbc, objectMapper);
-    }
-
-    /**
      * {@code /news/near} (1.34.0): tagged stories from csnews-env, distances from SQL Server
      * ({@code fn_lakes_near_json}). Its own bean so Resilience4j can proxy the SQL Server read.
      */
@@ -237,12 +244,15 @@ public class JdbcStoreConfig {
         return new JdbcNewsNearRepository(jdbc, csNewsClient, objectMapper);
     }
 
-    /** What {@code MapController} injects: {@link CachingMapQueryRepository} (30-minute LRU) in front of the JDBC bean. */
+    /**
+     * What {@code MapController} injects: {@link CachingMapQueryRepository} (30-minute LRU) in front of the envmap
+     * shapes with SQL Server names (1.47.0).
+     */
     @Bean
-    @Primary
-    public MapQueryRepository mapQueryRepository(
-            @Qualifier("jdbcMapQueryRepository") MapQueryRepository jdbcMapQueryRepository) {
-        return new CachingMapQueryRepository(jdbcMapQueryRepository);
+    public MapQueryRepository mapQueryRepository(EnvMapRepository envMapRepository,
+                                                 LakeNameRepository lakeNameRepository, ObjectMapper objectMapper) {
+        return new CachingMapQueryRepository(
+                new EnvMapMapQueryRepository(envMapRepository, lakeNameRepository, objectMapper));
     }
 
     /**

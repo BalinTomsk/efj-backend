@@ -84,6 +84,20 @@ class DocApiJdbcWiringTest {
         }
     }
 
+    /** 1.47.0: the map routes come from envmap; only the water-body names are SQL Server's, behind its breaker. */
+    @Test
+    void mapLayersComeFromEnvmapWithSqlServerNames() throws Exception {
+        var map = context.getBean(com.fishfind.docapi.repo.MapQueryRepository.class);
+        assertThat(map.getClass().getSimpleName()).isEqualTo("CachingMapQueryRepository");
+        var delegate = map.getClass().getDeclaredField("delegate");
+        delegate.setAccessible(true);
+        assertThat(delegate.get(map).getClass().getSimpleName()).isEqualTo("EnvMapMapQueryRepository");
+        var river = context.getBean(com.fishfind.docapi.repo.RiverQueryRepository.class);
+        assertThat(river.getClass().getSimpleName()).isEqualTo("EnvMapRiverQueryRepository");
+        var names = context.getBean(com.fishfind.docapi.repo.LakeNameRepository.class);
+        assertThat(org.springframework.aop.support.AopUtils.isAopProxy(names)).as("sqlRetry / sqlBreaker").isTrue();
+    }
+
     /** No MySQL driver on the classpath: docapi cannot reach the news database even by accident. */
     @Test
     void theMySqlDriverIsGone() {

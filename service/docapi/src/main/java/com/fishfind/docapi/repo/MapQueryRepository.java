@@ -10,7 +10,7 @@ public interface MapQueryRepository {
 
     /**
      * The water-body shapes ({@code dbo.Lake_Shape}: lake outlines, river lines) crossing a box, simplified for
-     * {@code zoom} -- {@code dbo.fn_shapes_bbox_geojson}.
+     * {@code zoom} -- from the envmap service ({@link EnvMapMapQueryRepository}, 1.47.0).
      *
      * @param west  -180..180, less than {@code east}
      * @param south -85..85, less than {@code north}

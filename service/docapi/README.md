@@ -199,6 +199,7 @@ row: name, latin, conservation status, last-catch, external link). A native dupl
 "Save JSON" Fishing-tab export (`Editor/EditLakeFish.aspx` → `HandlerImage.ashx?lakejson=<guid>&tab=
 fishing`), backed by `dbo.fn_lake_fishing_json` — already live in prod (same 2026-08-13 rollout as
 `fn_lake_view_json`), no new DB object. Unknown guid ⇒ 404.
+Since 1.47.0 the `waterfalls` / `dams` arrays come from the envmap service and are left out when it is down.
 
 `PATCH /api/v1/river/fish/{guid}` — the write counterpart, a native duplicate of the "Add" form on that
 same `EditLakeFish.aspx` page. Body is a JSON array of `{fishId, link, trustLevel, year, status}`

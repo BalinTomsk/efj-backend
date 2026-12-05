@@ -97,8 +97,9 @@ import java.util.regex.Pattern;
  * <p>{@code GET /api/v1/river/tributaries/{guid}?limit=} (1.22.0) lists the water bodies that flow INTO one
  * water body — the reverse of {@code /source} and {@code /mouth} — via {@code dbo.fn_lake_inflows_json}.
  *
- * <p>{@code GET /api/v1/river/barriers/{guid}} (1.24.0) lists one water body's waterfalls and dams via
- * {@code dbo.fn_lake_barriers_json}.
+ * <p>{@code GET /api/v1/river/barriers/{guid}} (1.24.0) lists one water body's waterfalls and dams, from the envmap
+ * service since 1.47.0 (503 when it is down). The description document's {@code waterfalls} / {@code dams} come from
+ * there too and are left out when it is down.
  */
 @RestController
 @RequestMapping(value = "/api/v1/river", produces = MediaType.APPLICATION_JSON_VALUE)
