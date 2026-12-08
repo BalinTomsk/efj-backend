@@ -2,6 +2,16 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-07: **1.49.0 (not deployed) — water-body documents through envmap.** `EnvMapController` gains
+  `GET /api/v1/envmap/lake/{guid}/documents`, `GET …/documents/{id}`, `GET …/documents/{id}/file`,
+  `POST /lake/{guid}/documents` (add) and `POST …/documents/{id}/delete`, passed to the new envmap routes
+  `/api/v1/envmap/lake/{id}/documents[/{documentId}[/file]]` (envmap `LakeDocumentController`, MySQL table `lake_doc`).
+  Formats PDF, Word, OpenDocument text, RTF and UTF-8 text; the file rules are envmap's (400 passed on). No update
+  route. Needs the envmap service version with `LakeDocumentController` before it answers anything but 404/503; the
+  `lake_doc` schema is live on both envmap copies since 2026-12-07. `EnvMapRepository` / `HttpEnvMapRepository` gain
+  five methods. Tests: `EnvMapControllerTest` (+6), `EnvMapClientTest` (+1). `docs/api-reference.html`: its version
+  chip said 1.44.0 while `pom.xml` said 1.47.0; corrected (now 1.49.0).
+
 - 2026-12-07: **1.48.0 (not deployed) — `barDeg` on the dams and waterfalls.** Each item of
   `/api/v1/river/barriers/{guid}` and of the `waterfalls` / `dams` of `/api/v1/river/description/{guid}` now carries
   envmap's `barDeg`: the rotation of the map symbol (0..179, CSS clockwise, null = no shape within 1 km), the value the

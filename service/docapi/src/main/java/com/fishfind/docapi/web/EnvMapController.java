@@ -32,6 +32,9 @@ import java.util.concurrent.TimeUnit;
  *       {@code GET …/maps/{id}/file}, {@code POST /lake/{guid}/maps} (create), {@code PATCH …/maps/{id}} (update),
  *       {@code POST …/maps/{id}/delete}. cproxy passes GET, POST and PATCH only, so there is no PUT or DELETE here
  *       ({@code SpotController} deletes the same way). Not cached: the editor must see its own writes.</li>
+ *   <li>Water-body documents (1.49.0; PDF, Word, OpenDocument, RTF, UTF-8 text): {@code GET /lake/{guid}/documents},
+ *       {@code GET …/documents/{id}}, {@code GET …/documents/{id}/file}, {@code POST /lake/{guid}/documents} (add),
+ *       {@code POST …/documents/{id}/delete}. The format rules (extensions, content must match) are envmap's.</li>
  * </ul>
  * Ids and boxes are checked here (a 400 never reaches envmap). The file rules (allowed extensions, kind, size) are
  * envmap's; its 400 message is passed on. No role check on writes, the same rule as {@link NewsAdminController}: the
@@ -111,6 +114,10 @@ public class EnvMapController {
         if (file == null) {
             throw notFound(lake, id);
         }
+        return fileResponse(file);
+    }
+
+    private static ResponseEntity<byte[]> fileResponse(EnvMapClient.FileReply file) {
         ResponseEntity.BodyBuilder ok = ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .cacheControl(CacheControl.noCache().cachePrivate())
@@ -146,6 +153,44 @@ public class EnvMapController {
         return ApiResponse.ok(found(repository.deleteMap(lake, id), lake, id));
     }
 
+    // ---- water-body documents -------------------------------------------------------------------------------
+
+    @GetMapping("/lake/{guid}/documents")
+    public ApiResponse<JsonNode> documents(@PathVariable String guid) {
+        return ApiResponse.ok(repository.documents(RiverController.normalizeGuid(guid)));
+    }
+
+    @GetMapping("/lake/{guid}/documents/{documentId}")
+    public ApiResponse<JsonNode> document(@PathVariable String guid, @PathVariable String documentId) {
+        String lake = RiverController.normalizeGuid(guid);
+        int id = positiveId(documentId, "document id");
+        return ApiResponse.ok(foundDocument(repository.document(lake, id), lake, id));
+    }
+
+    /** The stored bytes, with envmap's {@code Content-Type} and (for downloads) {@code Content-Disposition}. */
+    @GetMapping(value = "/lake/{guid}/documents/{documentId}/file", produces = MediaType.ALL_VALUE)
+    public ResponseEntity<byte[]> documentFile(@PathVariable String guid, @PathVariable String documentId) {
+        String lake = RiverController.normalizeGuid(guid);
+        int id = positiveId(documentId, "document id");
+        return fileResponse(foundDocument(repository.documentFile(lake, id), lake, id));
+    }
+
+    /** 201 when created, 200 when the same file is already a document of this water body (its id is returned). */
+    @PostMapping(value = "/lake/{guid}/documents", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<JsonNode>> createDocument(@PathVariable String guid,
+                                                                @RequestBody(required = false) JsonNode body) {
+        JsonNode result = repository.createDocument(RiverController.normalizeGuid(guid), object(body));
+        boolean created = result != null && "created".equals(result.path("status").asText());
+        return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).body(ApiResponse.ok(result));
+    }
+
+    @PostMapping("/lake/{guid}/documents/{documentId}/delete")
+    public ApiResponse<JsonNode> deleteDocument(@PathVariable String guid, @PathVariable String documentId) {
+        String lake = RiverController.normalizeGuid(guid);
+        int id = positiveId(documentId, "document id");
+        return ApiResponse.ok(foundDocument(repository.deleteDocument(lake, id), lake, id));
+    }
+
     // ---- checks ---------------------------------------------------------------------------------------------
 
     private static ResponseEntity<ApiResponse<JsonNode>> cached(JsonNode doc) {
@@ -153,6 +198,10 @@ public class EnvMapController {
     }
 
     private static int mapId(String value) {
+        return positiveId(value, "map id");
+    }
+
+    private static int positiveId(String value, String name) {
         try {
             int id = Integer.parseInt(value.trim());
             if (id > 0) {
@@ -161,7 +210,7 @@ public class EnvMapController {
         } catch (NumberFormatException ignored) {
             // falls through to the 400
         }
-        throw new InvalidDocumentException("map id must be a positive integer");
+        throw new InvalidDocumentException(name + " must be a positive integer");
     }
 
     private static Integer optionalInt(String value, String name, int min, int max) {
@@ -189,6 +238,13 @@ public class EnvMapController {
     private static JsonNode found(JsonNode node, String lake, int id) {
         if (node == null) {
             throw notFound(lake, id);
+        }
+        return node;
+    }
+
+    private static <T> T foundDocument(T node, String lake, int id) {
+        if (node == null) {
+            throw new ApiProblemException(HttpStatus.NOT_FOUND, "not_found", "No document " + id + " on water body " + lake);
         }
         return node;
     }
