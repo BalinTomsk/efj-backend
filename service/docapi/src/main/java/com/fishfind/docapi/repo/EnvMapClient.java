@@ -39,7 +39,7 @@ public class EnvMapClient {
 
     static final String PREFIX = "/api/v1/envmap";
 
-    /** The bytes of one attachment with the headers envmap chose for them. */
+    /** The bytes of one attachment or document with the headers envmap chose for them. */
     public record FileReply(byte[] bytes, String contentType, String contentDisposition) {}
 
     private final HttpClient http;

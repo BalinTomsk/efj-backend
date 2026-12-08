@@ -169,4 +169,34 @@ class EnvMapClientTest {
         assertThatThrownBy(() -> new HttpEnvMapRepository(off).maps(LAKE)).isInstanceOf(EnvMapUnavailableException.class);
         assertThat(seen).isEmpty();
     }
+
+    @Test
+    void documentsUseEnvmapsDocumentPaths() throws IOException {
+        reply = Reply.json(200, "{\"data\":[{\"id\":3,\"name\":\"survey.pdf\"}]}");
+        JsonNode list = repository.documents(LAKE);
+        repository.document(LAKE, 3);
+        reply = Reply.json(201, "{\"data\":{\"lakeId\":\"" + LAKE + "\",\"id\":3,\"status\":\"created\"}}");
+        JsonNode created = repository.createDocument(LAKE, om.readTree("{\"name\":\"survey.pdf\",\"data\":\"JVBERi0=\"}"));
+        reply = Reply.json(200, "{\"data\":{\"id\":3,\"status\":\"deleted\"}}");
+        repository.deleteDocument(LAKE, 3);
+        reply = new Reply(200, "application/pdf", null, new byte[] {0x25, 0x50, 0x44, 0x46});
+        EnvMapClient.FileReply file = repository.documentFile(LAKE, 3);
+        reply = Reply.json(404, "{\"data\":null,\"error\":{\"code\":\"not_found\",\"message\":\"x\"}}");
+
+        assertThat(list.get(0).path("name").asText()).isEqualTo("survey.pdf");
+        assertThat(created.path("status").asText()).isEqualTo("created");
+        assertThat(file.contentType()).isEqualTo("application/pdf");
+        assertThat(file.contentDisposition()).isNull();
+        assertThat(file.bytes()).containsExactly(0x25, 0x50, 0x44, 0x46);
+        assertThat(repository.document(LAKE, 4)).isNull();
+        assertThat(repository.documentFile(LAKE, 4)).isNull();
+        assertThat(repository.deleteDocument(LAKE, 4)).isNull();
+        String base = "/api/v1/envmap/lake/" + LAKE + "/documents";
+        assertThat(seen.subList(0, 5)).containsExactly(
+                new Seen("GET", base, ""),
+                new Seen("GET", base + "/3", ""),
+                new Seen("POST", base, "{\"name\":\"survey.pdf\",\"data\":\"JVBERi0=\"}"),
+                new Seen("DELETE", base + "/3", ""),
+                new Seen("GET", base + "/3/file", ""));
+    }
 }

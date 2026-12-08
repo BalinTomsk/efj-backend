@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.44.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;11&#8209;23, not yet deployed (news read and written through csnews-env; no MySQL access). Live: 1.43.0 (since 2026&#8209;11&#8209;22). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.49.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -1764,7 +1764,7 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       <h2 class="display">Envmap</h2>
       <span class="tag">EnvMapController · /api/v1/envmap</span>
     </div>
-    <p class="prose" style="margin-bottom:22px;">The river viewer&rsquo;s map layers (water-body contours, dams, waterfalls) and the lake &ldquo;Maps&rdquo; editor&rsquo;s attachments, from the internal <strong>envmap</strong> service (MySQL <code>envmap</code>). Ids, boxes, <code>zoom</code>, <code>limit</code> and <code>detail</code> are checked first (<code>400 invalid_document</code>); envmap&rsquo;s own <code>400</code> (the file rules) is passed on with its message. <code>404 not_found</code>, <code>409 conflict</code> (the same file or link is already attached), <code>503 unavailable</code> &ldquo;Map data is temporarily unavailable&rdquo;. Layer reads carry <code>Cache-Control: private, max-age=3600</code>; the attachment routes are not cached. cproxy passes GET, POST and PATCH only: update is <code>PATCH</code>, delete is <code>POST &hellip;/delete</code>. A file is at most about 5&nbsp;MB (cproxy&rsquo;s 7&nbsp;MiB body cap, base64).</p>
+    <p class="prose" style="margin-bottom:22px;">The river viewer&rsquo;s map layers (water-body contours, dams, waterfalls), the lake &ldquo;Maps&rdquo; editor&rsquo;s attachments and the water-body documents (1.49.0), from the internal <strong>envmap</strong> service (MySQL <code>envmap</code>). Ids, boxes, <code>zoom</code>, <code>limit</code> and <code>detail</code> are checked first (<code>400 invalid_document</code>); envmap&rsquo;s own <code>400</code> (the file rules) is passed on with its message. <code>404 not_found</code>, <code>409 conflict</code> (the same file or link is already attached), <code>503 unavailable</code> &ldquo;Map data is temporarily unavailable&rdquo;. Layer reads carry <code>Cache-Control: private, max-age=3600</code>; the attachment routes are not cached. cproxy passes GET, POST and PATCH only: update is <code>PATCH</code>, delete is <code>POST &hellip;/delete</code>. A file is at most about 5&nbsp;MB (cproxy&rsquo;s 7&nbsp;MiB body cap, base64).</p>
     <p class="prose" style="margin:2px 0 14px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;03, docapi 1.46.0 &mdash; deployed by CI on merge.</strong> Uses <code>ENVMAP_URL</code> from the droplet&rsquo;s env file; without it every route answers <code>503</code>.</p>
 
     <div class="endpoint">
@@ -1864,6 +1864,58 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       </div>
       <div class="endpoint-body">
         <p class="prose" style="margin:2px 0 14px;"><code>{lakeId, id, status:&quot;deleted&quot;}</code>; <code>404</code> when not an attachment of this water body.</p>
+      </div>
+    </div>
+
+    <p class="prose" style="margin:26px 0 14px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;08, docapi 1.49.0 &mdash; not yet deployed.</strong> Documents of a water body: PDF, Word (doc, docx), OpenDocument text (odt), RTF and UTF-8 text (txt, text, log, md, markdown, csv, tsv, xml, json, yaml, yml). A separate list from the &ldquo;Maps&rdquo; attachments (envmap table <code>lake_doc</code>). HTML and SVG are refused; the file content must match its extension. No update route: replace a file with a delete and an add.</p>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/envmap/lake/{guid}/documents</span></div>
+        <span class="specimen-label">List the documents</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">Oldest first, no bytes: <code>[{id, name, typeName, contentType, size, title, source, author, stamp}]</code>; <code>[]</code> when none. Example item: <code>{&quot;id&quot;:3,&quot;name&quot;:&quot;survey-2024.pdf&quot;,&quot;typeName&quot;:&quot;PDF&quot;,&quot;contentType&quot;:&quot;application/pdf&quot;,&quot;size&quot;:182311,&quot;title&quot;:&quot;Depth survey&quot;,&quot;source&quot;:&quot;MNR&quot;,&quot;author&quot;:null,&quot;stamp&quot;:&quot;2026-12-01T00:00:00Z&quot;}</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/envmap/lake/{guid}/documents/{id}</span></div>
+        <span class="specimen-label">One document</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">Same item shape. <code>404</code> &ldquo;No document {id} on water body {guid}&rdquo;; a non-positive id is a <code>400</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/envmap/lake/{guid}/documents/{id}/file</span></div>
+        <span class="specimen-label">The stored document</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">The bytes with their MIME type and <code>X-Content-Type-Options: nosniff</code>: PDF and plain text (txt, text, log) inline; every other format with <code>Content-Disposition: attachment</code> and the original file name. <code>404</code> when unknown.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/envmap/lake/{guid}/documents</span></div>
+        <span class="specimen-label">Add a document</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">Body <code>{name, data, title, source, author, stamp}</code>: <code>name</code> the file name (a path is cut to its last part; its extension sets the format), <code>data</code> the file as base64; the rest optional, text at most 255 characters. <code>201</code> <code>{lakeId, id, status:&quot;created&quot;}</code>, or <code>200</code> <code>status:&quot;existing&quot;</code> with the id of the same file already on this water body. <code>400</code> with envmap&rsquo;s message for a refused extension, content that does not match it (e.g. &ldquo;the file content is not PDF (text formats must be UTF-8)&rdquo;), or a file over the size limit.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/envmap/lake/{guid}/documents/{id}/delete</span></div>
+        <span class="specimen-label">Delete a document</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;"><code>{lakeId, id, status:&quot;deleted&quot;}</code>; <code>404</code> when not a document of this water body.</p>
       </div>
     </div>
   </section>

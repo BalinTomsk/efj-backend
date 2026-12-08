@@ -442,6 +442,16 @@ body cap limits a file to about 5 MB.
 | `POST /envmap/lake/{guid}/maps` | `POST /lake/{id}/maps` | Body `{kind, label, data (base64), link, source, author, location, lat, lon, tag, stamp}`: 201 `created`, 200 `existing` (same file/link) |
 | `PATCH /envmap/lake/{guid}/maps/{id}` | `PUT /lake/{id}/maps/{mapId}` | Replaces the fields; no `data` keeps the file. 404, 409 |
 | `POST /envmap/lake/{guid}/maps/{id}/delete` | `DELETE /lake/{id}/maps/{mapId}` | 404 when not an attachment of this water body |
+| `GET /envmap/lake/{guid}/documents` | `GET /lake/{id}/documents` | 1.49.0. The water body's documents, oldest first, no bytes: `{id, name, typeName, contentType, size, title, source, author, stamp}` |
+| `GET /envmap/lake/{guid}/documents/{id}` | `GET /lake/{id}/documents/{documentId}` | 1.49.0. One document; 404 "No document {id} on water body {guid}" |
+| `GET /envmap/lake/{guid}/documents/{id}/file` | `GET …/file` | 1.49.0. The bytes with envmap's `Content-Type` (PDF and plain text inline; other formats `Content-Disposition: attachment` with the original name) and `X-Content-Type-Options: nosniff`; 404 |
+| `POST /envmap/lake/{guid}/documents` | `POST /lake/{id}/documents` | 1.49.0. Body `{name, data (base64), title, source, author, stamp}`: 201 `created`, 200 `existing` (the same bytes are already a document of this water body; its id). envmap's file rules, passed on as a 400 with its message: `name` extension pdf, doc, docx, odt, rtf, txt, text, log, md, markdown, csv, tsv, xml, json, yaml, yml (HTML/SVG refused), the content must match it (text formats UTF-8), at most 10 MB (cproxy limits it to about 5 MB) |
+| `POST /envmap/lake/{guid}/documents/{id}/delete` | `DELETE /lake/{id}/documents/{documentId}` | 1.49.0. 404 when not a document of this water body |
+
+Documents (1.49.0) are a separate list from the "Maps" attachments: they live in envmap's own table `lake_doc`
+(`sp_lake_doc_insert` / `sp_lake_doc_delete`, `fn_lake_doc_list_json` / `fn_lake_doc_file_part`), and a water-body merge
+(`sp_merge_lakes`) moves them with the other envmap rows. The document id is checked like an attachment id (400
+"document id must be a positive integer"); no update route (a changed file is a delete and an add).
 
 ### Catch log — `/api/v1/catch` (1.36.0; PATCH and PNG/WebP 1.43.0)
 

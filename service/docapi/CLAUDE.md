@@ -90,6 +90,11 @@ the only code with the MySQL `envmap` credentials) through `EnvMapClient` (`ENVM
 read/write = an envmap route + an `EnvMapRepository` method, both changed together. Writes are POST/PATCH only (cproxy
 passes GET, POST, PATCH): update is `PATCH …/maps/{id}`, delete is `POST …/maps/{id}/delete`.
 
+Since **1.49.0** the same controller passes the **documents of a water body** on (envmap table `lake_doc`; PDF, Word,
+OpenDocument text, RTF, UTF-8 text): `GET …/documents`, `GET …/documents/{id}`, `GET …/documents/{id}/file`,
+`POST …/documents` (add), `POST …/documents/{id}/delete`. No update route. The file rules are envmap's
+(`Maps/DocumentFileTypes.cs` there); docapi checks only the GUID, the id and that the body is a JSON object.
+
 Since **1.47.0** the older routes read envmap too: `/api/v1/map/shapes` (`EnvMapMapQueryRepository`),
 `/river/barriers/{guid}` and the `waterfalls` / `dams` of `/river/description/{guid}` (`EnvMapRiverQueryRepository`).
 SQL Server supplies only existence, names and types (`dbo.fn_lake_names_json`, `JdbcLakeNameRepository`). With envmap

@@ -71,4 +71,29 @@ public class HttpEnvMapRepository implements EnvMapRepository {
     public JsonNode deleteMap(String lakeId, int mapId) {
         return client.send("DELETE", lake(lakeId) + "/maps/" + mapId, null);
     }
+
+    @Override
+    public JsonNode documents(String lakeId) {
+        return client.get(lake(lakeId) + "/documents");
+    }
+
+    @Override
+    public JsonNode document(String lakeId, int documentId) {
+        return client.get(lake(lakeId) + "/documents/" + documentId);
+    }
+
+    @Override
+    public EnvMapClient.FileReply documentFile(String lakeId, int documentId) {
+        return client.getFile(lake(lakeId) + "/documents/" + documentId + "/file");
+    }
+
+    @Override
+    public JsonNode createDocument(String lakeId, JsonNode body) {
+        return client.send("POST", lake(lakeId) + "/documents", body);
+    }
+
+    @Override
+    public JsonNode deleteDocument(String lakeId, int documentId) {
+        return client.send("DELETE", lake(lakeId) + "/documents/" + documentId, null);
+    }
 }

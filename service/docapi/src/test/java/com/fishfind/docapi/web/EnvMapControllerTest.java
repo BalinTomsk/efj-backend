@@ -140,4 +140,85 @@ class EnvMapControllerTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("unavailable"));
     }
+
+    // ---- water-body documents (1.49.0) ---------------------------------------------------------------------
+
+    @Test
+    void documentsListAndOneDocument_unknownIs404() throws Exception {
+        when(repository.documents(LAKE)).thenReturn(json("[{\"id\":3,\"name\":\"survey.pdf\"}]"));
+        when(repository.document(LAKE, 3)).thenReturn(json("{\"id\":3,\"name\":\"survey.pdf\"}"));
+        when(repository.document(LAKE, 4)).thenReturn(null);
+
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/documents", LAKE.toUpperCase()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].name").value("survey.pdf"));
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/documents/3", LAKE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(3));
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/documents/4", LAKE))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.message").value("No document 4 on water body " + LAKE));
+    }
+
+    @Test
+    void documentFileKeepsTypeAndDisposition_missingIs404() throws Exception {
+        when(repository.documentFile(LAKE, 2)).thenReturn(new EnvMapClient.FileReply(new byte[] {0x25, 0x50},
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "attachment; filename=report.docx"));
+        when(repository.documentFile(LAKE, 3)).thenReturn(null);
+
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/documents/2/file", LAKE))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=report.docx"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().bytes(new byte[] {0x25, 0x50}));
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/documents/3/file", LAKE)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createDocumentIs201WhenCreatedAnd200WhenItExisted() throws Exception {
+        when(repository.createDocument(eq(LAKE), any())).thenReturn(json("{\"id\":9,\"status\":\"created\"}"),
+                json("{\"id\":9,\"status\":\"existing\"}"));
+        String body = "{\"name\":\"survey.pdf\",\"data\":\"JVBERi0=\"}";
+
+        mockMvc.perform(post("/api/v1/envmap/lake/{g}/documents", LAKE).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.id").value(9));
+        mockMvc.perform(post("/api/v1/envmap/lake/{g}/documents", LAKE).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("existing"));
+        verify(repository, org.mockito.Mockito.times(2)).createDocument(LAKE, json(body));
+    }
+
+    @Test
+    void createDocumentPassesEnvmapsFileRuleMessageOn() throws Exception {
+        when(repository.createDocument(eq(LAKE), any()))
+                .thenThrow(new com.fishfind.docapi.service.InvalidDocumentException("the file content is not PDF"));
+
+        mockMvc.perform(post("/api/v1/envmap/lake/{g}/documents", LAKE).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"a.pdf\",\"data\":\"TVo=\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("the file content is not PDF"));
+    }
+
+    @Test
+    void deleteDocumentIsAPostToDelete_unknownIs404() throws Exception {
+        when(repository.deleteDocument(LAKE, 5)).thenReturn(json("{\"id\":5,\"status\":\"deleted\"}"));
+        when(repository.deleteDocument(LAKE, 6)).thenReturn(null);
+
+        mockMvc.perform(post("/api/v1/envmap/lake/{g}/documents/5/delete", LAKE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("deleted"));
+        mockMvc.perform(post("/api/v1/envmap/lake/{g}/documents/6/delete", LAKE)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void documentBadInputIsA400WithoutCallingEnvmap() throws Exception {
+        mockMvc.perform(get("/api/v1/envmap/lake/nope/documents")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/documents/{id}", LAKE, "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("document id must be a positive integer"));
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/documents/{id}/file", LAKE, "x")).andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/envmap/lake/{g}/documents/{id}/delete", LAKE, "-1")).andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/envmap/lake/{g}/documents", LAKE).contentType(MediaType.APPLICATION_JSON).content("\"x\""))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(repository);
+    }
 }

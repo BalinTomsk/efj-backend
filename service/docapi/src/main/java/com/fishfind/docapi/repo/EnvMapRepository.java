@@ -3,8 +3,9 @@ package com.fishfind.docapi.repo;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * The map layers of the river viewer and the attachments of the lake "Maps" editor (1.46.0), all from the envmap
- * service. Ids are canonical lower-case GUIDs and positive attachment ids, checked by {@code EnvMapController}.
+ * The map layers of the river viewer, the attachments of the lake "Maps" editor (1.46.0) and the documents of a water
+ * body (1.49.0), all from the envmap service. Ids are canonical lower-case GUIDs and positive attachment / document ids,
+ * checked by {@code EnvMapController}.
  */
 public interface EnvMapRepository {
 
@@ -37,4 +38,19 @@ public interface EnvMapRepository {
 
     /** {@code {lakeId, id, status: deleted}}, or {@code null} when unknown. */
     JsonNode deleteMap(String lakeId, int mapId);
+
+    /** The documents of a water body (PDF, Word, OpenDocument, RTF, text), oldest first, without bytes. */
+    JsonNode documents(String lakeId);
+
+    /** One document, or {@code null} when it is not one of this water body. */
+    JsonNode document(String lakeId, int documentId);
+
+    /** The bytes of one document, or {@code null} when unknown. */
+    EnvMapClient.FileReply documentFile(String lakeId, int documentId);
+
+    /** Adds a document: {@code {lakeId, id, status: created|existing}}. */
+    JsonNode createDocument(String lakeId, JsonNode body);
+
+    /** {@code {lakeId, id, status: deleted}}, or {@code null} when unknown. */
+    JsonNode deleteDocument(String lakeId, int documentId);
 }
