@@ -39,7 +39,7 @@ class EnvMapRiverQueryRepositoryTest {
 
     private static final String DAM = "{'id':'AAAAAAAA-0000-0000-0000-000000000001','name':'Shand Dam','type':'Dam',"
             + "'CGNDB':null,'chnFeatureId':'BBBBBBBB-0000-0000-0000-000000000002','cabdId':'cc-dd','lat':43.5,"
-            + "'lon':-80.4,'province':'ON','linkMethod':'manual','linkDistanceM':5}";
+            + "'lon':-80.4,'province':'ON','linkMethod':'manual','linkDistanceM':5,'barDeg':12}";
 
     @Test
     void barriersKeepTheOldDocument() throws Exception {
@@ -47,6 +47,17 @@ class EnvMapRiverQueryRepositoryTest {
 
         assertThat(repository.barriers(LOWER).toString()).isEqualTo(json("{'guid':'" + LAKE
                 + "','lakeName':'Grand River','waterfalls':[],'dams':[" + DAM + "]}").toString());
+    }
+
+    @Test
+    void anUnknownAngleIsNullAndAMissingOneIsNullToo() throws Exception {
+        when(envMap.lakeBarriers(LOWER)).thenReturn(json("{'lakeId':'" + LOWER + "','dams':[],'waterfalls':["
+                + "{'id':'a1','lat':46,'lon':-65,'barDeg':null},{'id':'a2','lat':46.1,'lon':-65.1}]}"));
+
+        JsonNode falls = repository.barriers(LOWER).path("waterfalls");
+        assertThat(falls.get(0).has("barDeg")).isTrue();
+        assertThat(falls.get(0).get("barDeg").isNull()).isTrue();
+        assertThat(falls.get(1).get("barDeg").isNull()).isTrue();
     }
 
     @Test
