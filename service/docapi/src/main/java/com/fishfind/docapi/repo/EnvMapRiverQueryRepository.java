@@ -18,7 +18,8 @@ import java.util.Map;
  * <ul>
  *   <li>{@link #barriers}: the name and the water body's existence from SQL Server, the arrays from envmap. The document
  *   keeps 1.24.0's shape ({@code dbo.fn_lake_barriers_json}, which this replaces): {@code {guid, lakeName, waterfalls,
- *   dams}}, ids in upper case, no {@code barDeg}. envmap down = 503.</li>
+ *   dams}}, ids in upper case; since 1.48.0 each item also
+ *   carries envmap's {@code barDeg} (the map symbol rotation, 0..179, null = unknown). envmap down = 503.</li>
  *   <li>{@link #description}: SQL Server's document with its {@code waterfalls} / {@code dams} replaced. envmap down:
  *   the two fields are left out, never sent empty (empty reads as "this water body has none"), and the rest of the
  *   document is answered.</li>
@@ -29,7 +30,7 @@ public class EnvMapRiverQueryRepository implements RiverQueryRepository {
     private static final Logger log = LoggerFactory.getLogger(EnvMapRiverQueryRepository.class);
 
     private static final List<String> BARRIER_FIELDS = List.of("id", "name", "type", "CGNDB", "chnFeatureId", "cabdId",
-            "lat", "lon", "province", "linkMethod", "linkDistanceM");
+            "lat", "lon", "province", "linkMethod", "linkDistanceM", "barDeg");
 
     private final RiverQueryRepository delegate;
     private final LakeNameRepository lakes;

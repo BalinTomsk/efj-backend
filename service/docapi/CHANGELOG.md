@@ -2,6 +2,12 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-07: **1.48.0 (not deployed) — `barDeg` on the dams and waterfalls.** Each item of
+  `/api/v1/river/barriers/{guid}` and of the `waterfalls` / `dams` of `/api/v1/river/description/{guid}` now carries
+  envmap's `barDeg`: the rotation of the map symbol (0..179, CSS clockwise, null = no shape within 1 km), the value the
+  website's river map turns its dam bar / waterfall wave by. For the envfish-droid app (P1-16 part 2). No SQL change.
+  Test: `EnvMapRiverQueryRepositoryTest` (+1).
+
 - 2026-12-05: **1.47.0 (not deployed) — the older map routes read envmap.** `/api/v1/map/shapes`,
   `/api/v1/river/barriers/{guid}` and the `waterfalls` / `dams` of `/api/v1/river/description/{guid}` now come from the
   envmap service; SQL Server supplies existence, names and types through the new `dbo.fn_lake_names_json` (envfish-db),
