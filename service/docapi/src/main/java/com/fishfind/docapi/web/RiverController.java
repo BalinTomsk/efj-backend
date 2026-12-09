@@ -11,8 +11,10 @@ import com.fishfind.docapi.repo.RiverFishCommandRepository;
 import com.fishfind.docapi.repo.RiverLinkCommandRepository;
 import com.fishfind.docapi.repo.RiverQueryRepository;
 import com.fishfind.docapi.repo.RiverSearchCriteria;
+import com.fishfind.docapi.service.ApiProblemException;
 import com.fishfind.docapi.service.DocumentNotFoundException;
 import com.fishfind.docapi.service.InvalidDocumentException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -100,6 +102,12 @@ import java.util.regex.Pattern;
  * <p>{@code GET /api/v1/river/barriers/{guid}} (1.24.0) lists one water body's waterfalls and dams, from the envmap
  * service since 1.47.0 (503 when it is down). The description document's {@code waterfalls} / {@code dams} come from
  * there too and are left out when it is down.
+ *
+ * <p>{@code PATCH /api/v1/river/zone/{guid}} (1.50.0, admin only) assigns a fishing-regulation zone (e.g. an Ontario
+ * FMZ number) to the source and/or mouth of one water body: body {@code {"zone": 12, "end": "source"|"mouth"|"both"}}
+ * ({@code end} defaults to {@code both}; {@code zone:null} clears it). It writes {@code dbo.Tributaries.zone} through the
+ * same {@code sp_lake_source_update} / {@code sp_lake_mouth_update} as the Source/Mouth PATCH, and answers each end's
+ * zone before and after.
  */
 @RestController
 @RequestMapping(value = "/api/v1/river", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -705,6 +713,109 @@ public class RiverController {
             throw new InvalidDocumentException("Point not assigned: " + error);
         }
         return ApiResponse.ok(document);
+    }
+
+    /** Highest zone number accepted (Ontario FMZ 1-20; BC stores region codes such as 102). */
+    static final int MAX_ZONE = 9999;
+
+    /**
+     * Assigns a fishing-regulation zone to the source and/or mouth of one water body (1.50.0). Admin only: the
+     * {@value ViewerRole#HEADER} header cproxy stamps must say admin. The GUID is validated before the repository is
+     * called.
+     *
+     * @param guid the water body's GUID (36-char, 32-hex or braced)
+     * @param body {@code {"zone": <1..9999 or null>, "end": "source" | "mouth" | "both"}}; {@code end} defaults to
+     *             {@code both}, {@code zone: null} clears the zone
+     * @return {@code {guid, lakeName, zone, ends:[{end, pointId, pointName, state, previousZone, zone}]}} — one entry
+     *         per end written, its zone read back after the write
+     * @throws ApiProblemException       403 when the caller is not an admin
+     * @throws InvalidDocumentException  if the GUID, {@code zone} or {@code end} is invalid, or a key is unknown (→ 400)
+     * @throws DocumentNotFoundException if no water body exists for the id (→ 404)
+     */
+    @PatchMapping(value = "/zone/{guid}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<JsonNode> assignZone(@PathVariable String guid,
+                                            @RequestHeader(value = ViewerRole.HEADER, required = false) String role,
+                                            @RequestBody(required = false) String body) {
+        if (ViewerRole.fromHeader(role) != ViewerRole.ADMIN) {
+            throw new ApiProblemException(HttpStatus.FORBIDDEN, "forbidden", "Admin access is required");
+        }
+        String id = normalizeGuid(guid);
+        JsonNode request = requireMergePatch(body);
+        for (var it = request.fieldNames(); it.hasNext(); ) {
+            String key = it.next();
+            if (!key.equals("zone") && !key.equals("end")) {
+                throw new InvalidDocumentException("Unknown field '" + key + "'; the body is {\"zone\": n, \"end\": \"source|mouth|both\"}");
+            }
+        }
+        if (!request.has("zone")) {
+            throw new InvalidDocumentException("zone is required: a zone number 1.." + MAX_ZONE + ", or null to clear it");
+        }
+        JsonNode zoneNode = request.get("zone");
+        Integer zone = null;
+        if (!zoneNode.isNull()) {
+            if (!zoneNode.isIntegralNumber() || !zoneNode.canConvertToInt()
+                    || zoneNode.asInt() < 1 || zoneNode.asInt() > MAX_ZONE) {
+                throw new InvalidDocumentException("zone must be an integer 1.." + MAX_ZONE + ", or null to clear it");
+            }
+            zone = zoneNode.asInt();
+        }
+        String end = "both";
+        JsonNode endNode = request.get("end");
+        if (endNode != null && !endNode.isNull()) {
+            end = endNode.isTextual() ? endNode.asText().trim().toLowerCase(Locale.ROOT) : "";
+            if (!end.equals("source") && !end.equals("mouth") && !end.equals("both")) {
+                throw new InvalidDocumentException("end must be source, mouth or both");
+            }
+        }
+
+        JsonNode sourceBefore = queryRepository.source(id);
+        if (sourceBefore == null) {
+            throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
+        }
+        ObjectNode patch = JsonNodeFactory.instance.objectNode();
+        if (zone == null) patch.putNull("zone"); else patch.put("zone", zone);
+
+        ObjectNode result = JsonNodeFactory.instance.objectNode();
+        result.put("guid", id);
+        result.set("lakeName", sourceBefore.path("lakeName"));
+        if (zone == null) result.putNull("zone"); else result.put("zone", zone);
+        var ends = result.putArray("ends");
+        if (!end.equals("mouth")) {
+            ends.add(writeZone(id, "source", sourceBefore, patch));
+        }
+        if (!end.equals("source")) {
+            ends.add(writeZone(id, "mouth", queryRepository.mouth(id), patch));
+        }
+        return ApiResponse.ok(result);
+    }
+
+    /** Writes the zone of one end and reads it back: {@code {end, pointId, pointName, state, previousZone, zone}}. */
+    private ObjectNode writeZone(String id, String end, JsonNode before, ObjectNode patch) {
+        boolean source = end.equals("source");
+        JsonNode written = source ? linkCommandRepository.patchSource(id, patch.toString())
+                                  : linkCommandRepository.patchMouth(id, patch.toString());
+        if (written == null) {
+            throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
+        }
+        JsonNode after = source ? queryRepository.source(id) : queryRepository.mouth(id);
+        String key = source ? "sources" : "mouths";
+        JsonNode row = before == null ? null : before.path(key).path(0);
+        JsonNode rowAfter = after == null ? null : after.path(key).path(0);
+        ObjectNode out = JsonNodeFactory.instance.objectNode();
+        JsonNode point = rowAfter != null && !rowAfter.isMissingNode() ? rowAfter : row;
+        out.put("end", end);
+        out.set("pointId", field(point, "pointId"));
+        out.set("pointName", field(point, "pointName"));
+        out.set("state", field(point, "state"));
+        out.set("previousZone", field(row, "zone"));
+        out.set("zone", field(rowAfter, "zone"));
+        return out;
+    }
+
+    private static JsonNode field(JsonNode row, String name) {
+        if (row == null || row.isMissingNode()) return JsonNodeFactory.instance.nullNode();
+        JsonNode v = row.get(name);
+        return v == null ? JsonNodeFactory.instance.nullNode() : v;
     }
 
     /**
