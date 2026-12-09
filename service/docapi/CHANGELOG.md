@@ -2,6 +2,15 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-08: **1.57.0 (not deployed) — comments on a water body.** New `RiverCommentController`:
+  `GET /api/v1/river/comments/{guid}?limit=`, `POST /api/v1/river/comments/{guid}` (`{text}`) and
+  `POST /api/v1/river/comments/{guid}/{commentId}/delete`, signed-in only, for the envfish-droid water-body page
+  (P4-02). Backed by the new envfish-db `dbo.lake_comment` + `fn_lake_comment_list_json`, `sp_lake_comment_add`,
+  `sp_lake_comment_delete` (and a `lake_comment` line in `sp_MergeLakes`), which **must be applied before this
+  version is deployed**. Text 1–2000 characters, 50 per account per UTC day (`429 too_many_comments`); author or admin
+  deletes (soft, `403 not_your_comment` otherwise). `RiverCommentRepository` (+ Jdbc / InMemory). Tests:
+  `RiverCommentControllerTest` (8), `RiverCommentRepositoryTest` (4, on a saved real answer of the function).
+
 - 2026-12-09: **1.56.0 (not deployed) — map zones: level `region`.** `level=region` is accepted on
   `GET /envmap/map-zones` and `/map-zones/at` (an area of a state / province above its counties, e.g. a Quebec
   administrative region); bodies pass `region` on to envmap 0.5.0, which checks the level rules. Needs envmap 0.5.0.

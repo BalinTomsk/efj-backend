@@ -507,6 +507,25 @@ sign_in_required`. A log that is not the caller's reads as `404`, never as someo
 | `POST` | `/api/v1/catch/{id}/photo?caption=&credit=` | 200 | Raw body `image/jpeg`, **since 1.43.0 also `image/png` / `image/webp`** (≤ 5,000,000 bytes). A JPEG (by its `FF D8 FF` signature) is stored as sent; PNG/WebP are decoded and re-encoded as JPEG at quality 0.9 on white (`CatchPhotoImage`, TwelveMonkeys WebP reader; > 40 Mpx refused); anything else ⇒ 400. Not the caller's ⇒ 404, locked ⇒ 403, a 4th photo ⇒ `409 too_many_photos`. `.addPhoto` → `dbo.sp_add_catch_memo_photo` (credit = photo author) → the log without any photo field (`CatchLogArgs.stripPhotos`), with `imageCount`. MCP tool `add_catch_log_photo` (mcp-env downloads the image and posts the bytes) |
 | `GET` | `/api/v1/catch/photo/{id}/{photoId}` | 200 | The JPEG of one of the caller's photos, `Cache-Control: private, max-age=86400`; not the author ⇒ 404 |
 
+### Water-body comments — `/api/v1/river/comments` (1.57.0)
+
+`RiverCommentController` + `RiverCommentRepository` (`InMemoryRiverCommentRepository` default /
+`JdbcRiverCommentRepository` jdbc): comments on a water body, for the envfish-droid water-body page (P4-02). The
+portal's only comments hang off a catch log (`dbo.catch_memo_comment`, the Fishing page's discussion); this is the
+same shape on `dbo.lake` instead, in the new `dbo.lake_comment` (envfish-db, `unit_test@LakeComment.sql`, 8 tests).
+**Signed-in only**: the caller is `X-Fish-User` (`Caller.USER_HEADER`), else `401 sign_in_required`. Nothing is
+cached (`Cache-Control: no-store`); the GUIDs are validated before any SQL.
+
+| Verb | Path | Status | Notes |
+|------|------|--------|-------|
+| `GET` | `/api/v1/river/comments/{guid}?limit=` | 200 | `SELECT dbo.fn_lake_comment_list_json(?, ?, ?)` (lake, viewer, limit) ⇒ `{guid, lakeName, total, comments:[{commentId, author, mine, created, text}]}`, newest first; `limit` 1–100, default 50, anything else ⇒ 400. Deleted comments are left out and not counted in `total`. `author` = the account's `userName`, `null` when that is an e-mail address (early Google sign-ins) or the account is gone; `mine` = written by the caller; `created` UTC `yyyy-MM-ddTHH:mm:ssZ`; ids lower case. Unknown water body (`NULL`) ⇒ 404 |
+| `POST` | `/api/v1/river/comments/{guid}` | 200 | JSON `{text}`, stripped, 1–2000 characters (else 400 before SQL). `EXEC dbo.sp_lake_comment_add` (v7 id) ⇒ `{guid, commentId}`. Result `-1` (the account's 51st comment of the UTC day) ⇒ `429 too_many_comments`; `-3` (not a water body) ⇒ 404. No retry on this write: a retried post could store the comment twice |
+| `POST` | `/api/v1/river/comments/{guid}/{commentId}/delete` | 200 | `EXEC dbo.sp_lake_comment_delete` (soft: the row and text stay, the list leaves it out). Its author, or an admin (`X-Fish-Role: admin`), ⇒ `{guid, commentId, deleted: true}`; another account's ⇒ `403 not_your_comment`; no such live comment on that water body ⇒ 404. A POST because cproxy passes GET, POST and PATCH only |
+
+**Deploy order:** the envfish-db objects (`lake_comment`, `fn_lake_comment_list_json`, `sp_lake_comment_add`,
+`sp_lake_comment_delete`, and `sp_MergeLakes` with its new line) on the database first, confirmed from a fresh
+connection: a missing object opens the shared `sqlBreaker` for every SQL endpoint.
+
 ### MCP — moved out to mcp-env (1.43.0)
 
 docapi served a Model Context Protocol endpoint, `POST /api/v1/mcp`, from 1.20.0 to 1.42.0 (`McpController`,
@@ -526,7 +545,7 @@ the server is now its own C++23 service, **mcp-env** (`c:\envoinx\fishfind\mcp-e
 
 Changing one of those endpoints' shape or messages changes what the model sees: update mcp-env's spec with it.
 `Caller` (was `McpCaller`) stays: it is the shared reader of `X-Fish-Role` + `X-Fish-User` for the per-user
-routes (`/catch`, `/follow`, `/spot`, `/me`, `/river/weather`). A `POST /api/v1/mcp` to docapi 1.43.0 is a 404.
+routes (`/catch`, `/follow`, `/spot`, `/me`, `/river/weather`, `/river/comments`). A `POST /api/v1/mcp` to docapi 1.43.0 is a 404.
 
 ## Required files (complete list)
 
