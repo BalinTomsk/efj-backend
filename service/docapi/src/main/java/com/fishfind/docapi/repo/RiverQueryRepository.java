@@ -108,6 +108,19 @@ public interface RiverQueryRepository {
     JsonNode mapPoints(String lakeId, String viewerId, boolean admin);
 
     /**
+     * The water body's recent catch logs the viewer may see (1.53.0, the app's "Recent catches"):
+     * {@code dbo.fn_catch_memo_list} -- public complete ones, the viewer's own (private included), all for an admin --
+     * newest catch first. No position, notes, bait, weather or photos; {@code angler} is the log's own angler, else
+     * the account's display name, and null whenever either is an email address.
+     *
+     * @param viewerId the signed-in account (canonical GUID)
+     * @param limit    1..50
+     * @return {@code {guid, lakeName, catches:[{catchLogId, fishId, species, catchDate, weight, weightUnit, length,
+     *         lengthUnit, released, angler, private, mine}]}}, or {@code null} for an unknown water body
+     */
+    JsonNode catches(String lakeId, String viewerId, boolean admin, int limit);
+
+    /**
      * Water-body lookup and ranking by any combination of criteria; every non-null one must match (AND).
      * Backed by {@code dbo.fn_river_search_json}. The caller validates and normalizes the inputs, and at
      * least one criterion ({@link RiverSearchCriteria#hasCriterion}) is set. Region, type, sort and paging
