@@ -14,6 +14,8 @@ import com.fishfind.docapi.repo.CatchLogCommandRepository;
 import com.fishfind.docapi.repo.InMemoryCatchLogCommandRepository;
 import com.fishfind.docapi.repo.FollowRepository;
 import com.fishfind.docapi.repo.InMemoryFollowRepository;
+import com.fishfind.docapi.repo.InMemoryRiverCommentRepository;
+import com.fishfind.docapi.repo.RiverCommentRepository;
 import com.fishfind.docapi.repo.InMemorySpotRepository;
 import com.fishfind.docapi.repo.SpotRepository;
 import com.fishfind.docapi.repo.InMemoryRiverFishCommandRepository;
@@ -133,6 +135,11 @@ public class InMemoryStoreConfig {
     @Bean
     public FollowRepository followRepository() {
         return new InMemoryFollowRepository();
+    }
+
+    @Bean
+    public RiverCommentRepository riverCommentRepository() {
+        return new InMemoryRiverCommentRepository();
     }
 
     @Bean

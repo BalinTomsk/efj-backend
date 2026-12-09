@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.53.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.49.0: water-body documents through envmap; 1.50.0: regulation zone of a source/mouth; 1.51.0: a species&rsquo; water bodies near a point; 1.53.0: <code>/river/catches/{guid}</code>). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.57.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -386,6 +386,7 @@
     <a href="#waterbody" class="stub"><span class="n">○</span>Waterbody</a>
     <a href="#station" class="stub"><span class="n">○</span>Station</a>
     <a href="#catch" class="impl"><span class="n">●</span>Catch log</a>
+    <a href="#comments" class="impl"><span class="n">●</span>Comments</a>
     <a href="#access">Access &amp; errors</a>
     <a href="#quickref">Quick reference</a>
   </nav>
@@ -2224,6 +2225,47 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
         <span class="specimen-label">one of the caller&rsquo;s photos as JPEG &mdash; 1.36.0</span>
       </div>
       <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>Cache-Control: private, max-age=86400</code>; not the author &rArr; <code>404</code>.</p></div>
+    </div>
+  </section>
+
+  <section class="block" id="comments">
+    <div class="block-head">
+      <h2 class="display">Water-body comments</h2>
+      <span class="tag">RiverCommentController · /api/v1/river/comments</span>
+    </div>
+    <p class="prose" style="margin-bottom:18px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;08, docapi 1.57.0 &mdash; not yet deployed.</strong> Comments on a water body, for the envfish-droid water-body page (P4-02). The portal&rsquo;s only comments hang off a catch log (the Fishing page discussion); these are the same kind of thread on the water body itself, in the envfish-db table <code>lake_comment</code>.</p>
+    <p class="prose" style="margin-bottom:22px;"><strong>Signed-in only</strong>: the account cproxy names in <code>X-Fish-User</code>; without it every route is <code>401 sign_in_required</code>. A malformed GUID is <code>400</code> before any SQL. Not cached (<code>Cache-Control: no-store</code>). Delete is <code>POST &hellip;/delete</code>: cproxy passes GET, POST and PATCH only.</p>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/comments/{guid}<span class="param">?limit=</span></span></div>
+        <span class="specimen-label">the water body&rsquo;s comments, newest first &mdash; 1.57.0</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 10px;"><code>dbo.fn_lake_comment_list_json</code>. <code>limit</code> 1&ndash;100, default 50, anything else <code>400</code>. Deleted comments are left out and not counted in <code>total</code>. <code>author</code> is the account&rsquo;s name, <code>null</code> when that is an e-mail address; <code>mine</code> marks the caller&rsquo;s own; <code>created</code> is UTC. Unknown water body <code>404</code>. Example (the function&rsquo;s real answer on a local copy, Guelph Lake, two test accounts):</p>
+        <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button>{"ok": true, "data": {"guid": "0c61747e-849c-20c3-5ba4-2c626455a57a", "lakeName": "Guelph Lake", "total": 2,
+  "comments": [
+    {"commentId": "01a2574c-99d6-77d3-a601-94b9a14d9090", "author": null, "mine": false,
+     "created": "2026-12-08T20:16:07Z", "text": "Pike on spoons near the dam, 7 to 9 a.m."},
+    {"commentId": "01a2574c-95e6-7b51-b2fb-6dda254b9540", "author": "lake_tester", "mine": true,
+     "created": "2026-12-08T20:16:06Z", "text": "Ice is off the north bay; boat launch open."}]}}</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/river/comments/{guid}</span></div>
+        <span class="specimen-label">post a comment &mdash; 1.57.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">JSON <code>{"text": "&hellip;"}</code>, trimmed, 1&ndash;2000 characters (else <code>400</code>). Returns <code>{guid, commentId}</code>. The 51st comment of one account in a UTC day &rArr; <code>429 too_many_comments</code>; unknown water body &rArr; <code>404</code>.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/river/comments/{guid}/{commentId}/delete</span></div>
+        <span class="specimen-label">delete your own comment &mdash; 1.57.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">Its author, or an admin, deletes it (soft: kept in the database, gone from the list): <code>{guid, commentId, deleted: true}</code>. Another account&rsquo;s comment &rArr; <code>403 not_your_comment</code>; no such comment on that water body (or already deleted) &rArr; <code>404</code>.</p></div>
     </div>
   </section>
 
