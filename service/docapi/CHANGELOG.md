@@ -2,7 +2,12 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
-- 2026-12-09: **1.55.0 (not deployed) — map-zone shapes (administrative areas) through envmap, admin only.**
+- 2026-12-09: **1.56.0 (not deployed) — map zones: level `region`.** `level=region` is accepted on
+  `GET /envmap/map-zones` and `/map-zones/at` (an area of a state / province above its counties, e.g. a Quebec
+  administrative region); bodies pass `region` on to envmap 0.5.0, which checks the level rules. Needs envmap 0.5.0.
+  Tests: `EnvMapControllerTest` +1.
+
+- 2026-12-09: **1.55.0 (deployed 2026-12-09, CI run 48395948779) — map-zone shapes (administrative areas) through envmap, admin only.**
   `EnvMapController` passes envmap 0.4.0's `/api/v1/envmap/map-zones` routes on: `GET /envmap/map-zones[?country=
   &state=&level=&county=&q=&limit=]` (no shapes), `GET /envmap/map-zones/at?lon=&lat=[&country=&level=]` (every area
   at a point), `GET /envmap/map-zones/{id}` (GeoJSON Feature), `POST /envmap/map-zones`, `PATCH /envmap/map-zones/{id}`,
