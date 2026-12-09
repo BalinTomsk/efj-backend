@@ -96,4 +96,36 @@ public class HttpEnvMapRepository implements EnvMapRepository {
     public JsonNode deleteDocument(String lakeId, int documentId) {
         return client.send("DELETE", lake(lakeId) + "/documents/" + documentId, null);
     }
+
+    @Override
+    public JsonNode regulationZones(String country, String state) {
+        StringBuilder query = new StringBuilder();
+        if (country != null) {
+            query.append("?country=").append(EnvMapClient.enc(country));
+            if (state != null) {
+                query.append("&state=").append(EnvMapClient.enc(state));
+            }
+        }
+        return client.get("/zones" + query);
+    }
+
+    @Override
+    public JsonNode regulationZone(int zoneId) {
+        return client.get("/zones/" + zoneId);
+    }
+
+    @Override
+    public JsonNode createRegulationZone(JsonNode body) {
+        return client.send("POST", "/zones", body);
+    }
+
+    @Override
+    public JsonNode updateRegulationZone(int zoneId, JsonNode body) {
+        return client.send("PATCH", "/zones/" + zoneId, body);
+    }
+
+    @Override
+    public JsonNode deleteRegulationZone(int zoneId) {
+        return client.send("DELETE", "/zones/" + zoneId, null);
+    }
 }

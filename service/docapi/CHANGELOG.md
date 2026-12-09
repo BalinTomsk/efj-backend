@@ -2,6 +2,14 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-09: **1.54.0 (not deployed) — regulation-zone shapes through envmap, admin only.** `EnvMapController`
+  passes envmap's new `/api/v1/envmap/zones` routes on: `GET /envmap/zones[?country=&state=]` (no shapes),
+  `GET /envmap/zones/{id}` (GeoJSON Feature), `POST /envmap/zones`, `PATCH /envmap/zones/{id}`,
+  `POST /envmap/zones/{id}/delete`. Every one, reads included, needs `X-Fish-Role: admin` (403 `forbidden` before
+  envmap is called); country / state / id are checked here (400), envmap's shape rules and 409 duplicate message are
+  passed on. Needs envmap with `RegulationZoneController` and envfish-db's `regulation_zone` objects on the envmap
+  database. **No SQL Server change.** Tests: `EnvMapControllerTest` +5.
+
 - 2026-12-09: **1.53.0 (not deployed) — `GET /api/v1/river/catches/{guid}?limit=`** for envfish-droid P4-01 (public
   catches, "Recent catches" on the water-body page). The catch logs the caller may see on one water body, newest catch
   first, through the existing `dbo.fn_catch_memo_list` (inline JDBC, `JdbcRiverQueryRepository.CATCHES_SQL`; ran on

@@ -15,11 +15,14 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * Map layers and lake attachments from the envmap service (1.46.0), the public face of envmap's internal
@@ -35,6 +38,11 @@ import java.util.concurrent.TimeUnit;
  *   <li>Water-body documents (1.49.0; PDF, Word, OpenDocument, RTF, UTF-8 text): {@code GET /lake/{guid}/documents},
  *       {@code GET …/documents/{id}}, {@code GET …/documents/{id}/file}, {@code POST /lake/{guid}/documents} (add),
  *       {@code POST …/documents/{id}/delete}. The format rules (extensions, content must match) are envmap's.</li>
+ *   <li>Regulation-zone shapes (1.54.0; <strong>admin only</strong>, reads included, 403 otherwise): the boundary
+ *       polygon of a fishing-regulation zone per country, state and zone number ({@code dbo.Tributaries.zone}).
+ *       {@code GET /zones[?country=&state=]} (no shapes), {@code GET /zones/{id}} (GeoJSON Feature),
+ *       {@code POST /zones} (add; 409 when that zone is stored), {@code PATCH /zones/{id}} (given fields only),
+ *       {@code POST /zones/{id}/delete}. The shape rules (GeoJSON polygons, valid rings) are envmap's.</li>
  * </ul>
  * Ids and boxes are checked here (a 400 never reaches envmap). The file rules (allowed extensions, kind, size) are
  * envmap's; its 400 message is passed on. No role check on writes, the same rule as {@link NewsAdminController}: the
@@ -189,6 +197,83 @@ public class EnvMapController {
         String lake = RiverController.normalizeGuid(guid);
         int id = positiveId(documentId, "document id");
         return ApiResponse.ok(foundDocument(repository.deleteDocument(lake, id), lake, id));
+    }
+
+    // ---- regulation-zone shapes (admin only) -----------------------------------------------------------------
+
+    private static final Pattern COUNTRY = Pattern.compile("[A-Za-z]{2}");
+    private static final Pattern STATE = Pattern.compile("[A-Za-z0-9]{1,3}");
+
+    @GetMapping("/zones")
+    public ApiResponse<JsonNode> regulationZones(@RequestParam(required = false) String country,
+                                                 @RequestParam(required = false) String state,
+                                                 @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
+        String c = code(country, COUNTRY, "country must be a 2-letter code (CA, US)");
+        String s = code(state, STATE, "state must be the province / state code, 1-3 letters or digits (ON, AL)");
+        if (s != null && c == null) {
+            throw new InvalidDocumentException("state needs country");
+        }
+        return ApiResponse.ok(repository.regulationZones(c, s));
+    }
+
+    @GetMapping("/zones/{zoneId}")
+    public ApiResponse<JsonNode> regulationZone(@PathVariable String zoneId,
+                                                @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
+        int id = positiveId(zoneId, "zone id");
+        return ApiResponse.ok(foundZone(repository.regulationZone(id), id));
+    }
+
+    /** 201 when created; 409 when the zone of that country and state is already stored (envmap's message names it). */
+    @PostMapping(value = "/zones", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<JsonNode>> createRegulationZone(
+            @RequestBody(required = false) JsonNode body,
+            @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(repository.createRegulationZone(object(body))));
+    }
+
+    /** Changes the given fields (a missing or null field keeps the stored value). 404 unknown, 409 duplicate. */
+    @PatchMapping(value = "/zones/{zoneId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<JsonNode> updateRegulationZone(@PathVariable String zoneId,
+                                                      @RequestBody(required = false) JsonNode body,
+                                                      @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
+        int id = positiveId(zoneId, "zone id");
+        return ApiResponse.ok(foundZone(repository.updateRegulationZone(id, object(body)), id));
+    }
+
+    @PostMapping("/zones/{zoneId}/delete")
+    public ApiResponse<JsonNode> deleteRegulationZone(@PathVariable String zoneId,
+                                                      @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
+        int id = positiveId(zoneId, "zone id");
+        return ApiResponse.ok(foundZone(repository.deleteRegulationZone(id), id));
+    }
+
+    private static void requireAdmin(String role) {
+        if (ViewerRole.fromHeader(role) != ViewerRole.ADMIN) {
+            throw new ApiProblemException(HttpStatus.FORBIDDEN, "forbidden", "Regulation zones are for admins only");
+        }
+    }
+
+    private static String code(String value, Pattern pattern, String message) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (!pattern.matcher(trimmed).matches()) {
+            throw new InvalidDocumentException(message);
+        }
+        return trimmed.toUpperCase(Locale.ROOT);
+    }
+
+    private static JsonNode foundZone(JsonNode node, int id) {
+        if (node == null) {
+            throw new ApiProblemException(HttpStatus.NOT_FOUND, "not_found", "No regulation zone " + id);
+        }
+        return node;
     }
 
     // ---- checks ---------------------------------------------------------------------------------------------

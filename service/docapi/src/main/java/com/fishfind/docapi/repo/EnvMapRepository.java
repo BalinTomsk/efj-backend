@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * The map layers of the river viewer, the attachments of the lake "Maps" editor (1.46.0) and the documents of a water
- * body (1.49.0), all from the envmap service. Ids are canonical lower-case GUIDs and positive attachment / document ids,
+ * body (1.49.0) and the regulation-zone shapes (1.54.0), all from the envmap service. Ids are canonical lower-case GUIDs and positive attachment / document ids,
  * checked by {@code EnvMapController}.
  */
 public interface EnvMapRepository {
@@ -53,4 +53,19 @@ public interface EnvMapRepository {
 
     /** {@code {lakeId, id, status: deleted}}, or {@code null} when unknown. */
     JsonNode deleteDocument(String lakeId, int documentId);
+
+    /** The regulation zones of a country / state (null = all), without shapes (1.54.0). */
+    JsonNode regulationZones(String country, String state);
+
+    /** One regulation zone as a GeoJSON Feature with its shape, or {@code null} when unknown. */
+    JsonNode regulationZone(int zoneId);
+
+    /** Adds a zone: {@code {id, status: created}}; a duplicate is {@link EnvMapConflictException}. */
+    JsonNode createRegulationZone(JsonNode body);
+
+    /** Changes the given fields: {@code {id, status: updated}}, or {@code null} when unknown. */
+    JsonNode updateRegulationZone(int zoneId, JsonNode body);
+
+    /** {@code {id, status: deleted}}, or {@code null} when unknown. */
+    JsonNode deleteRegulationZone(int zoneId);
 }
