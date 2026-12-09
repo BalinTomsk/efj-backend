@@ -47,6 +47,9 @@ public class JdbcFishQueryRepository implements FishQueryRepository {
     /** Water bodies holding one species (docapi 1.20.2, MCP find_water_bodies_by_fish). */
     static final String WATER_BODIES_SQL = "SELECT dbo.fn_fish_water_bodies_json(?, ?, ?, ?, ?, ?)";
 
+    /** The species' water bodies near a point (docapi 1.46.0, app P3-04); NULL only for a bad fish/point. */
+    static final String WATERS_NEAR_SQL = "SELECT dbo.fn_fish_waters_near_json(?, ?, ?, ?, ?)";
+
     /** One species, everything but images (docapi 1.27.0, MCP get_fish); NULL for an unknown species. */
     static final String INFO_SQL = "SELECT dbo.fn_fish_info_json(?)";
 
@@ -144,6 +147,40 @@ public class JdbcFishQueryRepository implements FishQueryRepository {
             return empty;
         }
         return parseItem(json);
+    }
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "watersNearFallback")
+    public JsonNode watersNear(String fishId, double lat, double lon, int radiusKm, int limit) {
+        List<String> rows = jdbc.query(WATERS_NEAR_SQL, ps -> {
+            ps.setString(1, fishId);
+            ps.setDouble(2, lat);
+            ps.setDouble(3, lon);
+            ps.setInt(4, radiusKm);
+            ps.setInt(5, limit);
+        }, (rs, i) -> rs.getString(1));
+        String json = rows.isEmpty() ? null : rows.get(0);
+        if (json == null || json.isBlank()) {
+            ObjectNode empty = objectMapper.createObjectNode();
+            empty.put("fishId", fishId);
+            empty.put("lat", lat);
+            empty.put("lon", lon);
+            empty.put("radiusKm", radiusKm);
+            empty.put("limit", limit);
+            empty.put("total", 0);
+            empty.putArray("items");
+            return empty;
+        }
+        return parseItem(json);
+    }
+
+    /**
+     * Circuit-breaker fallback for {@link #watersNear}.
+     */
+    @SuppressWarnings("unused")
+    public JsonNode watersNearFallback(String fishId, double lat, double lon, int radiusKm, int limit, Throwable ex) {
+        throw new RuntimeException("SQL fish waters-near query failed for fish " + fishId, ex);
     }
 
     @Override

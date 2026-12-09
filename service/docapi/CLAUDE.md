@@ -217,7 +217,7 @@ com.fishfind.docapi
 │   ├── InMemoryNewsQueryRepository # default backing — empty results (no DB)
 │   ├── HttpNewsQueryRepository    # every news query via csnews-env (1.44.0; was MySqlNewsQueryRepository)
 │   │                              #   list/defaultNews/newsPhoto/search/lakeNews/fishNews/export
-│   ├── FishQueryRepository        # interface: search(query) + codesToLatin(...) + namesToLatin(...) + waterBodies(...) + info(fishId) (1.27.0) + photos/photo (1.32.0)
+│   ├── FishQueryRepository        # interface: search(query) + codesToLatin(...) + namesToLatin(...) + waterBodies(...) + info(fishId) (1.27.0) + photos/photo (1.32.0) + watersNear(...) (1.51.0)
 │   ├── InMemoryFishQueryRepository # default backing — empty results (no DB)
 │   ├── JdbcFishQueryRepository    # JDBC backing — dbo.SearchFishList, fn_fish_code_latin_json,
 │   │                              #   fn_fish_latin_json, fn_fish_water_bodies_json, fn_fish_info_json

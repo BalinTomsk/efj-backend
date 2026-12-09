@@ -68,6 +68,20 @@ public class InMemoryFishQueryRepository implements FishQueryRepository {
         return out;
     }
 
+    /** No database: nothing is near. */
+    @Override
+    public JsonNode watersNear(String fishId, double lat, double lon, int radiusKm, int limit) {
+        ObjectNode out = JsonNodeFactory.instance.objectNode();
+        out.put("fishId", fishId);
+        out.put("lat", lat);
+        out.put("lon", lon);
+        out.put("radiusKm", radiusKm);
+        out.put("limit", limit);
+        out.put("total", 0);
+        out.putArray("items");
+        return out;
+    }
+
     /** No database: no species is known. */
     @Override
     public JsonNode info(String fishId) {
