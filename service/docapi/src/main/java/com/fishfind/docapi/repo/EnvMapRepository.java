@@ -57,6 +57,9 @@ public interface EnvMapRepository {
     /** The regulation zones of a country / state (null = all), without shapes (1.54.0). */
     JsonNode regulationZones(String country, String state);
 
+    /** Every zone whose shape contains the point (zones may overlap), narrowed by country / state when given. */
+    JsonNode regulationZonesAt(double lon, double lat, String country, String state);
+
     /** One regulation zone as a GeoJSON Feature with its shape, or {@code null} when unknown. */
     JsonNode regulationZone(int zoneId);
 

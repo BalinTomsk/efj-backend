@@ -262,6 +262,30 @@ class EnvMapControllerTest {
     }
 
     @Test
+    void zonesAtAPointReturnBothCountries_filterAndBadPointChecked() throws Exception {
+        when(repository.regulationZonesAt(-77.5, 43.6, null, null))
+                .thenReturn(json("[{\"id\":1,\"country\":\"CA\"},{\"id\":2,\"country\":\"US\"}]"));
+        when(repository.regulationZonesAt(-77.5, 43.6, "US", "NY")).thenReturn(json("[{\"id\":2,\"country\":\"US\"}]"));
+
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-77.5").param("lat", "43.6")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(2));
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-77.5").param("lat", "43.6")
+                        .param("country", "us").param("state", "ny").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].id").value(2));
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-77.5").param("lat", "43.6"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lat", "43").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-200").param("lat", "43")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-77").param("lat", "43").param("state", "NY")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void createZoneIs201_duplicateIs409WithEnvmapsMessage() throws Exception {
         String body = "{\"country\":\"CA\",\"state\":\"ON\",\"zone\":10,\"geometry\":{\"type\":\"Polygon\"}}";
         when(repository.createRegulationZone(any())).thenReturn(json("{\"id\":4,\"status\":\"created\"}"))

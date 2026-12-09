@@ -40,7 +40,9 @@ import java.util.regex.Pattern;
  *       {@code POST …/documents/{id}/delete}. The format rules (extensions, content must match) are envmap's.</li>
  *   <li>Regulation-zone shapes (1.54.0; <strong>admin only</strong>, reads included, 403 otherwise): the boundary
  *       polygon of a fishing-regulation zone per country, state and zone number ({@code dbo.Tributaries.zone}).
- *       {@code GET /zones[?country=&state=]} (no shapes), {@code GET /zones/{id}} (GeoJSON Feature),
+ *       {@code GET /zones[?country=&state=]} (no shapes), {@code GET /zones/at?lon=&lat=[&country=&state=]} (every
+ *       zone at a point: zones may overlap, e.g. an Ontario FMZ and a New York region on Lake Ontario),
+ *       {@code GET /zones/{id}} (GeoJSON Feature),
  *       {@code POST /zones} (add; 409 when that zone is stored), {@code PATCH /zones/{id}} (given fields only),
  *       {@code POST /zones/{id}/delete}. The shape rules (GeoJSON polygons, valid rings) are envmap's.</li>
  * </ul>
@@ -217,6 +219,24 @@ public class EnvMapController {
         return ApiResponse.ok(repository.regulationZones(c, s));
     }
 
+    /** Every zone at a point, of one or both countries; give the point's country / state to keep one jurisdiction's. */
+    @GetMapping("/zones/at")
+    public ApiResponse<JsonNode> regulationZonesAt(@RequestParam(required = false) String lon,
+                                                   @RequestParam(required = false) String lat,
+                                                   @RequestParam(required = false) String country,
+                                                   @RequestParam(required = false) String state,
+                                                   @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role);
+        double x = coordinate(lon, "lon", 180);
+        double y = coordinate(lat, "lat", 90);
+        String c = code(country, COUNTRY, "country must be a 2-letter code (CA, US)");
+        String s = code(state, STATE, "state must be the province / state code, 1-3 letters or digits (ON, AL)");
+        if (s != null && c == null) {
+            throw new InvalidDocumentException("state needs country");
+        }
+        return ApiResponse.ok(repository.regulationZonesAt(x, y, c, s));
+    }
+
     @GetMapping("/zones/{zoneId}")
     public ApiResponse<JsonNode> regulationZone(@PathVariable String zoneId,
                                                 @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
@@ -256,6 +276,21 @@ public class EnvMapController {
         if (ViewerRole.fromHeader(role) != ViewerRole.ADMIN) {
             throw new ApiProblemException(HttpStatus.FORBIDDEN, "forbidden", "Regulation zones are for admins only");
         }
+    }
+
+    private static double coordinate(String value, String name, double limit) {
+        if (value == null || value.isBlank()) {
+            throw new InvalidDocumentException("lon and lat are required");
+        }
+        try {
+            double d = Double.parseDouble(value.trim());
+            if (d >= -limit && d <= limit) {
+                return d;
+            }
+        } catch (NumberFormatException ignored) {
+            // falls through to the 400
+        }
+        throw new InvalidDocumentException(name + " must be a number -" + (int) limit + ".." + (int) limit);
     }
 
     private static String code(String value, Pattern pattern, String message) {

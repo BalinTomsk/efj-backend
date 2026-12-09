@@ -110,6 +110,18 @@ public class HttpEnvMapRepository implements EnvMapRepository {
     }
 
     @Override
+    public JsonNode regulationZonesAt(double lon, double lat, String country, String state) {
+        StringBuilder query = new StringBuilder(String.format(Locale.ROOT, "?lon=%s&lat=%s", lon, lat));
+        if (country != null) {
+            query.append("&country=").append(EnvMapClient.enc(country));
+            if (state != null) {
+                query.append("&state=").append(EnvMapClient.enc(state));
+            }
+        }
+        return client.get("/zones/at" + query);
+    }
+
+    @Override
     public JsonNode regulationZone(int zoneId) {
         return client.get("/zones/" + zoneId);
     }
