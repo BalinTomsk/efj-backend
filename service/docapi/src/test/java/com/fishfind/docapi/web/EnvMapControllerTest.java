@@ -436,4 +436,15 @@ class EnvMapControllerTest {
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(repository);
     }
+
+    @Test
+    void mapZoneRegionLevelIsPassedOn() throws Exception {
+        when(repository.mapZones("CA", "QC", "region", null, null, null)).thenReturn(json("[{\"id\":5,\"level\":\"region\"}]"));
+        mockMvc.perform(get("/api/v1/envmap/map-zones").param("country", "CA").param("state", "QC").param("level", "Region")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].level").value("region"));
+        mockMvc.perform(get("/api/v1/envmap/map-zones").param("level", "parish").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("level must be country, state, region, county or municipality"));
+    }
 }

@@ -46,7 +46,8 @@ import java.util.regex.Pattern;
  *       {@code POST /zones} (add; 409 when that zone is stored), {@code PATCH /zones/{id}} (given fields only),
  *       {@code POST /zones/{id}/delete}. The shape rules (GeoJSON polygons, valid rings) are envmap's.</li>
  *   <li>Map-zone shapes (1.55.0; <strong>admin only</strong>, reads included, 403 otherwise): the boundary polygon of
- *       an administrative area that fishing regulations name, at level country, state, county or municipality.
+ *       an administrative area that fishing regulations name, at level country, state, region, county or
+ *       municipality.
  *       {@code GET /map-zones[?country=&state=&level=&county=&q=&limit=]} (no shapes),
  *       {@code GET /map-zones/at?lon=&lat=[&country=&level=]} (every area at a point), {@code GET /map-zones/{id}},
  *       {@code POST /map-zones}, {@code PATCH /map-zones/{id}}, {@code POST /map-zones/{id}/delete}. The level / name
@@ -280,7 +281,7 @@ public class EnvMapController {
 
     // ---- map-zone shapes: administrative areas (admin only, 1.55.0) --------------------------------------------
 
-    private static final java.util.Set<String> MAP_ZONE_LEVELS = java.util.Set.of("country", "state", "county", "municipality");
+    private static final java.util.Set<String> MAP_ZONE_LEVELS = java.util.Set.of("country", "state", "region", "county", "municipality");
     private static final int MAP_ZONE_MAX_LIMIT = 5000;
     private static final int MAP_ZONE_MAX_TEXT = 150;
 
@@ -372,7 +373,7 @@ public class EnvMapController {
         }
         String trimmed = value.trim().toLowerCase(Locale.ROOT);
         if (!MAP_ZONE_LEVELS.contains(trimmed)) {
-            throw new InvalidDocumentException("level must be country, state, county or municipality");
+            throw new InvalidDocumentException("level must be country, state, region, county or municipality");
         }
         return trimmed;
     }
