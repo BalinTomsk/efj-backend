@@ -2,6 +2,14 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-08: **1.50.0 (not deployed) — assign a regulation zone to a source/mouth.** New
+  `PATCH /api/v1/river/zone/{guid}`, admin only (`X-Fish-Role` admin, else 403): body
+  `{"zone": 1..9999 | null, "end": "source" | "mouth" | "both"}` (`end` defaults to `both`, `null` clears). Writes
+  `dbo.Tributaries.zone` of the side-16 / side-32 row through the existing `sp_lake_source_update` /
+  `sp_lake_mouth_update` (no SQL change) and answers `{guid, lakeName, zone, ends:[{end, pointId, pointName, state,
+  previousZone, zone}]}`, each end's zone read back after the write. Any other body key is a 400. For mcp-env's
+  `set_water_body_zone` tool. Tests: `RiverControllerTest` (+5).
+
 - 2026-12-07: **1.49.0 (not deployed) — water-body documents through envmap.** `EnvMapController` gains
   `GET /api/v1/envmap/lake/{guid}/documents`, `GET …/documents/{id}`, `GET …/documents/{id}/file`,
   `POST /lake/{guid}/documents` (add) and `POST …/documents/{id}/delete`, passed to the new envmap routes

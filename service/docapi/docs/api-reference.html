@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.49.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.50.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.49.0: water-body documents through envmap; 1.50.0: regulation zone of a source/mouth). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -1582,6 +1582,38 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
         </div>
       </div>
     </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-put">PATCH</span><span class="path mono">/api/v1/river/zone/<span class="param">{guid}</span></span></div>
+        <span class="specimen-label">Assign a regulation zone to the source and/or mouth</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;08, docapi 1.50.0 &mdash; not yet deployed.</strong> Admin only: any <code>X-Fish-Role</code> but admin &rArr; <code>403 forbidden</code>. Sets <code>Tributaries.zone</code> (a fishing-regulation zone number, e.g. an Ontario FMZ) of the source (<code>side=16</code>) and/or mouth (<code>side=32</code>) row through the same procedures as the merge patches above. No SQL change.</p>
+        <table class="params">
+          <tr><td class="pname">zone</td><td>body, required &mdash; integer 1..9999, or <code>null</code> to clear. Anything else &rArr; <code>400</code></td></tr>
+          <tr><td class="pname">end</td><td>body, optional &mdash; <code>source</code>, <code>mouth</code> or <code>both</code> (default). Any other body key &rArr; <code>400</code></td></tr>
+        </table>
+        <p class="prose" style="margin:2px 0 14px;">Response <code>{guid, lakeName, zone, ends:[{end, pointId, pointName, state, previousZone, zone}]}</code>, each end's zone read back after the write. Unknown <code>{guid}</code> &rArr; <code>404</code>.</p>
+        <div class="example-grid">
+          <div class="example">
+            <div class="example-head"><span class="caption"><strong>Zone 7 on both ends</strong>.</span><span class="status-code status-200">200</span></div>
+            <div class="example-body">
+              <div class="req-line"><span class="verb-inline">PATCH</span>/api/v1/river/zone/a1cc30df-2892-e811-9104-00155d007b12</div>
+              <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button><span class="k">Body:</span> <span class="p">{</span> <span class="k">"zone"</span><span class="p">:</span> <span class="n">7</span> <span class="p">}</span>
+<span class="k">Response:</span> <span class="p">{</span> <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span> <span class="k">"guid"</span><span class="p">:</span> <span class="s">"a1cc30df-…"</span><span class="p">,</span> <span class="k">"lakeName"</span><span class="p">:</span> <span class="s">"…"</span><span class="p">,</span> <span class="k">"zone"</span><span class="p">:</span> <span class="n">7</span><span class="p">,</span> <span class="k">"ends"</span><span class="p">:</span> <span class="p">[</span> <span class="p">{</span> <span class="k">"end"</span><span class="p">:</span> <span class="s">"source"</span><span class="p">,</span> <span class="k">"state"</span><span class="p">:</span> <span class="s">"ON"</span><span class="p">,</span> <span class="k">"previousZone"</span><span class="p">:</span> <span class="z">null</span><span class="p">,</span> <span class="k">"zone"</span><span class="p">:</span> <span class="n">7</span><span class="p">,</span> <span class="p">…</span> <span class="p">},</span> <span class="p">{</span> <span class="k">"end"</span><span class="p">:</span> <span class="s">"mouth"</span><span class="p">,</span> <span class="p">…</span> <span class="p">}</span> <span class="p">]</span> <span class="p">},</span> <span class="k">"error"</span><span class="p">:</span> <span class="z">null</span> <span class="p">}</span></pre>
+            </div>
+          </div>
+          <div class="example">
+            <div class="example-head"><span class="caption"><strong>Not an admin</strong>.</span><span class="status-code status-400">403</span></div>
+            <div class="example-body">
+              <div class="req-line"><span class="verb-inline">PATCH</span>/api/v1/river/zone/a1cc30df-2892-e811-9104-00155d007b12</div>
+              <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button><span class="p">{</span> <span class="k">"data"</span><span class="p">:</span> <span class="z">null</span><span class="p">,</span> <span class="k">"error"</span><span class="p">:</span> <span class="p">{</span><span class="k">"code"</span><span class="p">:</span> <span class="s">"forbidden"</span><span class="p">,</span> <span class="k">"message"</span><span class="p">:</span> <span class="s">"Admin access is required"</span><span class="p">}</span> <span class="p">}</span></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ============================= REGULATION ============================= -->
@@ -2209,6 +2241,7 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
           <tr><td class="qctrl">River</td><td class="qpath">PATCH /api/v1/river/description/a55caadf-…</td><td>200</td><td>description + reviewed updated, lakeName protected</td></tr>
           <tr><td class="qctrl">River</td><td class="qpath">PATCH /api/v1/river/description/a55caadf-… {}</td><td>400</td><td>invalid_document</td></tr>
           <tr><td class="qctrl">River</td><td class="qpath">PATCH /api/v1/river/mouth/{guid}/point {"pointId":…}</td><td>200</td><td>mouth re-pointed (1.25.0, not deployed)</td></tr>
+          <tr><td class="qctrl">River</td><td class="qpath">PATCH /api/v1/river/zone/{guid} {"zone":7}</td><td>200</td><td>zone on source + mouth (1.50.0, not deployed)</td></tr>
           <tr><td class="qctrl">Waterbody</td><td class="qpath">GET /api/v1/waterbody/1</td><td>500</td><td>SQL objects not created</td></tr>
           <tr><td class="qctrl">Station</td><td class="qpath">GET /api/v1/station/1</td><td>500</td><td>SQL objects not created</td></tr>
           <tr><td class="qctrl">any</td><td class="qpath">POST /api/v1/news</td><td>405</td><td>gateway blocks non-GET</td></tr>

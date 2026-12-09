@@ -907,4 +907,85 @@ class RiverControllerTest {
         return objectMapper.readTree("{\"total\":" + total + ",\"limit\":" + limit + ",\"offset\":" + offset
                 + ",\"items\":" + items + "}");
     }
+
+    // ---- PATCH zone (1.50.0) ----
+
+    private static final String ZONE_GUID = "0c5343a8-849c-20c3-f4d1-0003eb237498";
+
+    private void stubLinks(String sourceZone, String mouthZone) throws Exception {
+        when(queryRepository.source(ZONE_GUID)).thenReturn(objectMapper.readTree(
+                "{\"guid\":\"" + ZONE_GUID + "\",\"lakeName\":\"Moose River\",\"sources\":[{\"pointId\":\"" + ZONE_GUID
+                        + "\",\"pointName\":\"Moose River\",\"state\":\"ON\",\"zone\":" + sourceZone + "}]}"));
+        when(queryRepository.mouth(ZONE_GUID)).thenReturn(objectMapper.readTree(
+                "{\"guid\":\"" + ZONE_GUID + "\",\"lakeName\":\"Moose River\",\"mouths\":[{\"pointId\":\"" + ZONE_GUID
+                        + "\",\"pointName\":\"Moose River\",\"state\":\"ON\",\"zone\":" + mouthZone + "}]}"));
+        JsonNode ok = objectMapper.readTree("{\"updated\":[{\"field\":\"zone\"}],\"ignored\":[],\"protectedFields\":[]}");
+        when(linkCommandRepository.patchSource(eq(ZONE_GUID), anyString())).thenReturn(ok);
+        when(linkCommandRepository.patchMouth(eq(ZONE_GUID), anyString())).thenReturn(ok);
+    }
+
+    @Test
+    void assignZoneWritesBothEndsByDefault() throws Exception {
+        stubLinks("null", "3");
+
+        mockMvc.perform(patch("/api/v1/river/zone/0C5343A8849C20C3F4D10003EB237498").header(ViewerRole.HEADER, "admin")
+                        .contentType("application/json").content("{\"zone\":7}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.guid").value(ZONE_GUID))
+                .andExpect(jsonPath("$.data.zone").value(7))
+                .andExpect(jsonPath("$.data.ends[0].end").value("source"))
+                .andExpect(jsonPath("$.data.ends[0].previousZone").isEmpty())
+                .andExpect(jsonPath("$.data.ends[1].end").value("mouth"))
+                .andExpect(jsonPath("$.data.ends[1].previousZone").value(3))
+                .andExpect(jsonPath("$.data.ends[1].state").value("ON"));
+        verify(linkCommandRepository).patchSource(ZONE_GUID, "{\"zone\":7}");
+        verify(linkCommandRepository).patchMouth(ZONE_GUID, "{\"zone\":7}");
+    }
+
+    @Test
+    void assignZoneOneEndAndClear() throws Exception {
+        stubLinks("5", "5");
+
+        mockMvc.perform(patch("/api/v1/river/zone/" + ZONE_GUID).header(ViewerRole.HEADER, "admin")
+                        .contentType("application/json").content("{\"zone\":null,\"end\":\"Mouth\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ends.length()").value(1))
+                .andExpect(jsonPath("$.data.ends[0].end").value("mouth"));
+        verify(linkCommandRepository).patchMouth(ZONE_GUID, "{\"zone\":null}");
+        verify(linkCommandRepository, never()).patchSource(anyString(), anyString());
+    }
+
+    @Test
+    void assignZoneNeedsAdmin() throws Exception {
+        mockMvc.perform(patch("/api/v1/river/zone/" + ZONE_GUID).header(ViewerRole.HEADER, "user")
+                        .contentType("application/json").content("{\"zone\":7}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/v1/river/zone/" + ZONE_GUID)
+                        .contentType("application/json").content("{\"zone\":7}"))
+                .andExpect(status().isForbidden());
+        verify(linkCommandRepository, never()).patchSource(anyString(), anyString());
+    }
+
+    @Test
+    void assignZoneRejectsBadArguments() throws Exception {
+        for (String body : new String[] {"{\"zone\":0}", "{\"zone\":10000}", "{\"zone\":2.5}", "{\"zone\":\"7\"}",
+                "{\"end\":\"source\"}", "{\"zone\":7,\"end\":\"middle\"}", "{\"zone\":7,\"state\":\"ON\"}"}) {
+            mockMvc.perform(patch("/api/v1/river/zone/" + ZONE_GUID).header(ViewerRole.HEADER, "admin")
+                            .contentType("application/json").content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(patch("/api/v1/river/zone/not-a-guid").header(ViewerRole.HEADER, "admin")
+                        .contentType("application/json").content("{\"zone\":7}"))
+                .andExpect(status().isBadRequest());
+        verify(linkCommandRepository, never()).patchSource(anyString(), anyString());
+        verify(linkCommandRepository, never()).patchMouth(anyString(), anyString());
+    }
+
+    @Test
+    void assignZoneUnknownWaterBodyReturns404() throws Exception {
+        when(queryRepository.source(ZONE_GUID)).thenReturn(null);
+        mockMvc.perform(patch("/api/v1/river/zone/" + ZONE_GUID).header(ViewerRole.HEADER, "admin")
+                        .contentType("application/json").content("{\"zone\":7}"))
+                .andExpect(status().isNotFound());
+    }
 }
