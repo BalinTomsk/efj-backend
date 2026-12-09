@@ -221,4 +221,120 @@ class EnvMapControllerTest {
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(repository);
     }
+
+    // ---- regulation-zone shapes (1.54.0, admin only) ---------------------------------------------------------
+
+    private static final String ADMIN = "admin";
+
+    @Test
+    void zonesAreForAdminsOnly_readsIncluded() throws Exception {
+        String body = "{\"country\":\"CA\",\"state\":\"ON\",\"zone\":10,\"geometry\":{}}";
+        mockMvc.perform(get("/api/v1/envmap/zones")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/envmap/zones").header(ViewerRole.HEADER, "user")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/envmap/zones/3").header(ViewerRole.HEADER, "guest")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/envmap/zones").header(ViewerRole.HEADER, "user")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("forbidden"));
+        mockMvc.perform(patch("/api/v1/envmap/zones/3").contentType(MediaType.APPLICATION_JSON).content("{\"zone\":2}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/envmap/zones/3/delete")).andExpect(status().isForbidden());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void zoneListPassesUpperCaseFilters_oneZoneUnknownIs404() throws Exception {
+        when(repository.regulationZones("CA", "ON")).thenReturn(json("[{\"id\":1,\"zone\":10}]"));
+        when(repository.regulationZones(null, null)).thenReturn(json("[]"));
+        when(repository.regulationZone(1)).thenReturn(json("{\"type\":\"Feature\",\"id\":1}"));
+        when(repository.regulationZone(2)).thenReturn(null);
+
+        mockMvc.perform(get("/api/v1/envmap/zones").param("country", "ca").param("state", " on ")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].zone").value(10));
+        mockMvc.perform(get("/api/v1/envmap/zones").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isArray());
+        mockMvc.perform(get("/api/v1/envmap/zones/1").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.type").value("Feature"));
+        mockMvc.perform(get("/api/v1/envmap/zones/2").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.message").value("No regulation zone 2"));
+    }
+
+    @Test
+    void zonesAtAPointReturnBothCountries_filterAndBadPointChecked() throws Exception {
+        when(repository.regulationZonesAt(-77.5, 43.6, null, null))
+                .thenReturn(json("[{\"id\":1,\"country\":\"CA\"},{\"id\":2,\"country\":\"US\"}]"));
+        when(repository.regulationZonesAt(-77.5, 43.6, "US", "NY")).thenReturn(json("[{\"id\":2,\"country\":\"US\"}]"));
+
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-77.5").param("lat", "43.6")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(2));
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-77.5").param("lat", "43.6")
+                        .param("country", "us").param("state", "ny").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].id").value(2));
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-77.5").param("lat", "43.6"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lat", "43").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-200").param("lat", "43")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/zones/at").param("lon", "-77").param("lat", "43").param("state", "NY")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createZoneIs201_duplicateIs409WithEnvmapsMessage() throws Exception {
+        String body = "{\"country\":\"CA\",\"state\":\"ON\",\"zone\":10,\"geometry\":{\"type\":\"Polygon\"}}";
+        when(repository.createRegulationZone(any())).thenReturn(json("{\"id\":4,\"status\":\"created\"}"))
+                .thenThrow(new EnvMapConflictException("Zone 10 of CA ON is already stored as id 4; update it instead"));
+
+        mockMvc.perform(post("/api/v1/envmap/zones").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.id").value(4));
+        mockMvc.perform(post("/api/v1/envmap/zones").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.message").value("Zone 10 of CA ON is already stored as id 4; update it instead"));
+        verify(repository, org.mockito.Mockito.times(2)).createRegulationZone(json(body));
+    }
+
+    @Test
+    void updateAndDeleteZone_unknownIs404() throws Exception {
+        when(repository.updateRegulationZone(eq(4), any())).thenReturn(json("{\"id\":4,\"status\":\"updated\"}"));
+        when(repository.updateRegulationZone(eq(5), any())).thenReturn(null);
+        when(repository.deleteRegulationZone(4)).thenReturn(json("{\"id\":4,\"status\":\"deleted\"}"));
+        when(repository.deleteRegulationZone(5)).thenReturn(null);
+
+        mockMvc.perform(patch("/api/v1/envmap/zones/4").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"FMZ 10\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("updated"));
+        mockMvc.perform(patch("/api/v1/envmap/zones/5").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"x\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/envmap/zones/4/delete").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("deleted"));
+        mockMvc.perform(post("/api/v1/envmap/zones/5/delete").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void zoneBadInputIsA400WithoutCallingEnvmap() throws Exception {
+        mockMvc.perform(get("/api/v1/envmap/zones").param("state", "ON").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("state needs country"));
+        mockMvc.perform(get("/api/v1/envmap/zones").param("country", "CAN").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/zones/0").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("zone id must be a positive integer"));
+        mockMvc.perform(post("/api/v1/envmap/zones/x/delete").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/envmap/zones").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("[1]"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(repository);
+    }
 }

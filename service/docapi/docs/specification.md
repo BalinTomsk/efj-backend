@@ -461,11 +461,23 @@ body cap limits a file to about 5 MB.
 | `GET /envmap/lake/{guid}/documents/{id}/file` | `GET …/file` | 1.49.0. The bytes with envmap's `Content-Type` (PDF and plain text inline; other formats `Content-Disposition: attachment` with the original name) and `X-Content-Type-Options: nosniff`; 404 |
 | `POST /envmap/lake/{guid}/documents` | `POST /lake/{id}/documents` | 1.49.0. Body `{name, data (base64), title, source, author, stamp}`: 201 `created`, 200 `existing` (the same bytes are already a document of this water body; its id). envmap's file rules, passed on as a 400 with its message: `name` extension pdf, doc, docx, odt, rtf, txt, text, log, md, markdown, csv, tsv, xml, json, yaml, yml (HTML/SVG refused), the content must match it (text formats UTF-8), at most 10 MB (cproxy limits it to about 5 MB) |
 | `POST /envmap/lake/{guid}/documents/{id}/delete` | `DELETE /lake/{id}/documents/{documentId}` | 1.49.0. 404 when not a document of this water body |
+| `GET /envmap/zones[?country=&state=]` | `GET /zones?country&state` | 1.54.0, **admin only** (else 403 `forbidden`). Regulation zones ordered by country, state, zone, no shapes: `{id, country, state, zone, name, source, stamp, bbox:[w,s,e,n]}`. `country` 2 letters, `state` 1-3 letters/digits (needs `country`), upper-cased; 400 otherwise |
+| `GET /envmap/zones/at?lon=&lat=[&country=&state=]` | `GET /zones/at?…` | 1.54.0, admin only. Every zone whose shape contains the point, as list items. Zones may overlap (an Ontario FMZ and a New York DEC region on Lake Ontario; a special area on a regular zone), so this can return several, of both countries; give the point's country / state to keep one jurisdiction's. `lon` −180..180, `lat` −90..90 (400) |
+| `GET /envmap/zones/{id}` | `GET /zones/{zoneId}` | 1.54.0, admin only. One zone as a GeoJSON Feature (`properties` as the list item, `geometry` Polygon/MultiPolygon, 6 decimals); 404 "No regulation zone {id}" |
+| `POST /envmap/zones` | `POST /zones` | 1.54.0, admin only. Body `{country, state, zone (1..9999), name, source, geometry}`: 201 `{id, status: created, overlaps:[{id, country, state, zone, name}]}` (`overlaps`: stored zones of any country that share area with it, a warning only); 409 when that country/state/zone is stored (envmap's message names its id). `geometry`: GeoJSON Polygon, MultiPolygon, Feature or FeatureCollection of polygons in [lon, lat] (or a string holding it); envmap's shape rules come back as a 400 with its message |
+| `PATCH /envmap/zones/{id}` | `PATCH /zones/{zoneId}` | 1.54.0, admin only. The given fields only (missing / null keeps, `""` clears name or source); 404, 409, 400 |
+| `POST /envmap/zones/{id}/delete` | `DELETE /zones/{zoneId}` | 1.54.0, admin only. 404 when unknown |
 
 Documents (1.49.0) are a separate list from the "Maps" attachments: they live in envmap's own table `lake_doc`
 (`sp_lake_doc_insert` / `sp_lake_doc_delete`, `fn_lake_doc_list_json` / `fn_lake_doc_file_part`), and a water-body merge
 (`sp_merge_lakes`) moves them with the other envmap rows. The document id is checked like an attachment id (400
 "document id must be a positive integer"); no update route (a changed file is a delete and an add).
+
+Regulation zones (1.54.0) are the boundary polygons of fishing-regulation zones, one per (country, state, zone number);
+the number is the one stored in `dbo.Tributaries.zone` (`PATCH /river/zone/{guid}`, 1.50.0). They live in envmap's own
+table `regulation_zone` (`sp_regulation_zone_insert/update/delete`, `fn_regulation_zone_list_json` /
+`fn_regulation_zone_geojson`). Unlike the other envmap routes every zone route, reads included, checks
+`X-Fish-Role: admin` before envmap is called. mcp-env 0.4.0 exposes them as admin tools.
 
 ### Catch log — `/api/v1/catch` (1.36.0; PATCH and PNG/WebP 1.43.0)
 
