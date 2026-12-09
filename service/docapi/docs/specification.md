@@ -467,6 +467,12 @@ body cap limits a file to about 5 MB.
 | `POST /envmap/zones` | `POST /zones` | 1.54.0, admin only. Body `{country, state, zone (1..9999), name, source, geometry}`: 201 `{id, status: created, overlaps:[{id, country, state, zone, name}]}` (`overlaps`: stored zones of any country that share area with it, a warning only); 409 when that country/state/zone is stored (envmap's message names its id). `geometry`: GeoJSON Polygon, MultiPolygon, Feature or FeatureCollection of polygons in [lon, lat] (or a string holding it); envmap's shape rules come back as a 400 with its message |
 | `PATCH /envmap/zones/{id}` | `PATCH /zones/{zoneId}` | 1.54.0, admin only. The given fields only (missing / null keeps, `""` clears name or source); 404, 409, 400 |
 | `POST /envmap/zones/{id}/delete` | `DELETE /zones/{zoneId}` | 1.54.0, admin only. 404 when unknown |
+| `GET /envmap/map-zones[?country=&state=&level=&county=&q=&limit=]` | `GET /map-zones?…` | 1.55.0, **admin only** (else 403). Administrative areas ordered by country, state, level, county, municipality, no shapes: `{id, level, country, state, county, municipality, code, name, source, stamp, bbox}`. `level` country / state / county / municipality; `state` needs `country`, `county` needs `state`; `q` part of a name; `limit` 1..5000 (500); 400 otherwise |
+| `GET /envmap/map-zones/at?lon=&lat=[&country=&level=]` | `GET /map-zones/at?…` | 1.55.0, admin only. Every area whose shape contains the point (country down to municipality), as list items |
+| `GET /envmap/map-zones/{id}` | `GET /map-zones/{zoneId}` | 1.55.0, admin only. One area as a GeoJSON Feature; 404 "No map zone {id}" |
+| `POST /envmap/map-zones` | `POST /map-zones` | 1.55.0, admin only. Body `{level, country, state, county, municipality, code, name, source, geometry}`: 201 `{id, status: created}`; 409 when the area is stored; 400 when the names do not fit the level (country: country only; state: + state; county: + state + county; municipality: + state + municipality, county optional) or for a bad shape |
+| `PATCH /envmap/map-zones/{id}` | `PATCH /map-zones/{zoneId}` | 1.55.0, admin only. Given fields only (missing / null keeps, `""` clears state, county, municipality, code, name, source); 404, 409, 400 |
+| `POST /envmap/map-zones/{id}/delete` | `DELETE /map-zones/{zoneId}` | 1.55.0, admin only. 404 when unknown |
 
 Documents (1.49.0) are a separate list from the "Maps" attachments: they live in envmap's own table `lake_doc`
 (`sp_lake_doc_insert` / `sp_lake_doc_delete`, `fn_lake_doc_list_json` / `fn_lake_doc_file_part`), and a water-body merge
@@ -478,6 +484,11 @@ the number is the one stored in `dbo.Tributaries.zone` (`PATCH /river/zone/{guid
 table `regulation_zone` (`sp_regulation_zone_insert/update/delete`, `fn_regulation_zone_list_json` /
 `fn_regulation_zone_geojson`). Unlike the other envmap routes every zone route, reads included, checks
 `X-Fish-Role: admin` before envmap is called. mcp-env 0.4.0 exposes them as admin tools.
+
+Map zones (1.55.0) are the boundary polygons of the administrative areas that fishing regulations name: a country, a
+state / province, a county or a municipality, one per (level, country, state, county, municipality). They live in
+envmap's own table `map_zone` (`sp_map_zone_insert/update/delete`, `fn_map_zone_list_json` / `fn_map_zone_geojson` /
+`fn_map_zone_at_json`); every route checks `X-Fish-Role: admin` first. mcp-env 0.5.0 exposes them as admin tools.
 
 ### Catch log — `/api/v1/catch` (1.36.0; PATCH and PNG/WebP 1.43.0)
 

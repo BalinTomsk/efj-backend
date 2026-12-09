@@ -140,4 +140,50 @@ public class HttpEnvMapRepository implements EnvMapRepository {
     public JsonNode deleteRegulationZone(int zoneId) {
         return client.send("DELETE", "/zones/" + zoneId, null);
     }
+
+    @Override
+    public JsonNode mapZones(String country, String state, String level, String county, String query, Integer limit) {
+        StringBuilder q = new StringBuilder();
+        param(q, "country", country);
+        param(q, "state", state);
+        param(q, "level", level);
+        param(q, "county", county);
+        param(q, "q", query);
+        param(q, "limit", limit == null ? null : limit.toString());
+        return client.get("/map-zones" + q);
+    }
+
+    @Override
+    public JsonNode mapZonesAt(double lon, double lat, String country, String level) {
+        StringBuilder q = new StringBuilder(String.format(Locale.ROOT, "?lon=%s&lat=%s", lon, lat));
+        param(q, "country", country);
+        param(q, "level", level);
+        return client.get("/map-zones/at" + q);
+    }
+
+    @Override
+    public JsonNode mapZone(int zoneId) {
+        return client.get("/map-zones/" + zoneId);
+    }
+
+    @Override
+    public JsonNode createMapZone(JsonNode body) {
+        return client.send("POST", "/map-zones", body);
+    }
+
+    @Override
+    public JsonNode updateMapZone(int zoneId, JsonNode body) {
+        return client.send("PATCH", "/map-zones/" + zoneId, body);
+    }
+
+    @Override
+    public JsonNode deleteMapZone(int zoneId) {
+        return client.send("DELETE", "/map-zones/" + zoneId, null);
+    }
+
+    private static void param(StringBuilder query, String name, String value) {
+        if (value != null) {
+            query.append(query.isEmpty() ? '?' : '&').append(name).append('=').append(EnvMapClient.enc(value));
+        }
+    }
 }

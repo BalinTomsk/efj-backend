@@ -337,4 +337,103 @@ class EnvMapControllerTest {
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(repository);
     }
+
+    // ---- map-zone shapes (1.55.0, admin only) ----------------------------------------------------------------
+
+    @Test
+    void mapZonesAreForAdminsOnly_readsIncluded() throws Exception {
+        mockMvc.perform(get("/api/v1/envmap/map-zones")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.message").value("Map zones are for admins only"));
+        mockMvc.perform(get("/api/v1/envmap/map-zones/at").param("lon", "-87").param("lat", "33")
+                .header(ViewerRole.HEADER, "user")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/envmap/map-zones/3").header(ViewerRole.HEADER, "guest")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/envmap/map-zones").header(ViewerRole.HEADER, "user")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"level\":\"state\"}")).andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/v1/envmap/map-zones/3").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"x\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/envmap/map-zones/3/delete")).andExpect(status().isForbidden());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void mapZoneListPassesNormalisedFilters_atPoint_oneUnknownIs404() throws Exception {
+        when(repository.mapZones("US", "AL", "county", "Bibb", "bi", 20)).thenReturn(json("[{\"id\":1,\"level\":\"county\"}]"));
+        when(repository.mapZones(null, null, null, null, null, null)).thenReturn(json("[]"));
+        when(repository.mapZonesAt(-87.15, 32.95, "US", "municipality")).thenReturn(json("[{\"id\":2}]"));
+        when(repository.mapZone(1)).thenReturn(json("{\"type\":\"Feature\",\"id\":1}"));
+        when(repository.mapZone(2)).thenReturn(null);
+
+        mockMvc.perform(get("/api/v1/envmap/map-zones").param("country", "us").param("state", " al ")
+                        .param("level", "County").param("county", " Bibb ").param("q", "bi").param("limit", "20")
+                        .header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].level").value("county"));
+        mockMvc.perform(get("/api/v1/envmap/map-zones").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isArray());
+        mockMvc.perform(get("/api/v1/envmap/map-zones/at").param("lon", "-87.15").param("lat", "32.95")
+                        .param("country", "us").param("level", "MUNICIPALITY").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].id").value(2));
+        mockMvc.perform(get("/api/v1/envmap/map-zones/1").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.type").value("Feature"));
+        mockMvc.perform(get("/api/v1/envmap/map-zones/2").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.message").value("No map zone 2"));
+    }
+
+    @Test
+    void createMapZoneIs201_duplicateIs409WithEnvmapsMessage() throws Exception {
+        String body = "{\"level\":\"county\",\"country\":\"US\",\"state\":\"AL\",\"county\":\"Bibb\",\"geometry\":{\"type\":\"Polygon\"}}";
+        when(repository.createMapZone(any())).thenReturn(json("{\"id\":4,\"status\":\"created\"}"))
+                .thenThrow(new EnvMapConflictException("This county is already stored as id 4; update it instead"));
+
+        mockMvc.perform(post("/api/v1/envmap/map-zones").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.id").value(4));
+        mockMvc.perform(post("/api/v1/envmap/map-zones").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.message").value("This county is already stored as id 4; update it instead"));
+        verify(repository, org.mockito.Mockito.times(2)).createMapZone(json(body));
+    }
+
+    @Test
+    void updateAndDeleteMapZone_unknownIs404() throws Exception {
+        when(repository.updateMapZone(eq(4), any())).thenReturn(json("{\"id\":4,\"status\":\"updated\"}"));
+        when(repository.updateMapZone(eq(5), any())).thenReturn(null);
+        when(repository.deleteMapZone(4)).thenReturn(json("{\"id\":4,\"status\":\"deleted\"}"));
+        when(repository.deleteMapZone(5)).thenReturn(null);
+
+        mockMvc.perform(patch("/api/v1/envmap/map-zones/4").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Bibb County\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("updated"));
+        mockMvc.perform(patch("/api/v1/envmap/map-zones/5").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"x\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/envmap/map-zones/4/delete").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("deleted"));
+        mockMvc.perform(post("/api/v1/envmap/map-zones/5/delete").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void mapZoneBadInputIsA400WithoutCallingEnvmap() throws Exception {
+        mockMvc.perform(get("/api/v1/envmap/map-zones").param("state", "AL").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.message").value("state needs country"));
+        mockMvc.perform(get("/api/v1/envmap/map-zones").param("country", "US").param("county", "Bibb")
+                .header(ViewerRole.HEADER, ADMIN)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/map-zones").param("level", "town").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/map-zones").param("limit", "0").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/map-zones").param("limit", "x").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/map-zones/at").param("lon", "-200").param("lat", "33")
+                .header(ViewerRole.HEADER, ADMIN)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/map-zones/0").header(ViewerRole.HEADER, ADMIN))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/envmap/map-zones").header(ViewerRole.HEADER, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("[1]"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(repository);
+    }
 }

@@ -45,6 +45,12 @@ import java.util.regex.Pattern;
  *       {@code GET /zones/{id}} (GeoJSON Feature),
  *       {@code POST /zones} (add; 409 when that zone is stored), {@code PATCH /zones/{id}} (given fields only),
  *       {@code POST /zones/{id}/delete}. The shape rules (GeoJSON polygons, valid rings) are envmap's.</li>
+ *   <li>Map-zone shapes (1.55.0; <strong>admin only</strong>, reads included, 403 otherwise): the boundary polygon of
+ *       an administrative area that fishing regulations name, at level country, state, county or municipality.
+ *       {@code GET /map-zones[?country=&state=&level=&county=&q=&limit=]} (no shapes),
+ *       {@code GET /map-zones/at?lon=&lat=[&country=&level=]} (every area at a point), {@code GET /map-zones/{id}},
+ *       {@code POST /map-zones}, {@code PATCH /map-zones/{id}}, {@code POST /map-zones/{id}/delete}. The level / name
+ *       and shape rules are envmap's.</li>
  * </ul>
  * Ids and boxes are checked here (a 400 never reaches envmap). The file rules (allowed extensions, kind, size) are
  * envmap's; its 400 message is passed on. No role check on writes, the same rule as {@link NewsAdminController}: the
@@ -272,9 +278,131 @@ public class EnvMapController {
         return ApiResponse.ok(foundZone(repository.deleteRegulationZone(id), id));
     }
 
+    // ---- map-zone shapes: administrative areas (admin only, 1.55.0) --------------------------------------------
+
+    private static final java.util.Set<String> MAP_ZONE_LEVELS = java.util.Set.of("country", "state", "county", "municipality");
+    private static final int MAP_ZONE_MAX_LIMIT = 5000;
+    private static final int MAP_ZONE_MAX_TEXT = 150;
+
+    @GetMapping("/map-zones")
+    public ApiResponse<JsonNode> mapZones(@RequestParam(required = false) String country,
+                                          @RequestParam(required = false) String state,
+                                          @RequestParam(required = false) String level,
+                                          @RequestParam(required = false) String county,
+                                          @RequestParam(required = false) String q,
+                                          @RequestParam(required = false) String limit,
+                                          @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role, "Map zones");
+        String c = code(country, COUNTRY, "country must be a 2-letter code (CA, US)");
+        String s = code(state, STATE, "state must be the province / state code, 1-3 letters or digits (ON, AL)");
+        String n = text(county, "county");
+        if (s != null && c == null) {
+            throw new InvalidDocumentException("state needs country");
+        }
+        if (n != null && s == null) {
+            throw new InvalidDocumentException("county needs country and state");
+        }
+        Integer max = null;
+        if (limit != null && !limit.isBlank()) {
+            try {
+                max = Integer.parseInt(limit.trim());
+            } catch (NumberFormatException e) {
+                max = -1;
+            }
+            if (max < 1 || max > MAP_ZONE_MAX_LIMIT) {
+                throw new InvalidDocumentException("limit must be 1.." + MAP_ZONE_MAX_LIMIT);
+            }
+        }
+        return ApiResponse.ok(repository.mapZones(c, s, level(level), n, text(q, "q"), max));
+    }
+
+    /** Every administrative area at a point: its country, state, county and municipality, as stored. */
+    @GetMapping("/map-zones/at")
+    public ApiResponse<JsonNode> mapZonesAt(@RequestParam(required = false) String lon,
+                                            @RequestParam(required = false) String lat,
+                                            @RequestParam(required = false) String country,
+                                            @RequestParam(required = false) String level,
+                                            @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role, "Map zones");
+        double x = coordinate(lon, "lon", 180);
+        double y = coordinate(lat, "lat", 90);
+        return ApiResponse.ok(repository.mapZonesAt(x, y,
+                code(country, COUNTRY, "country must be a 2-letter code (CA, US)"), level(level)));
+    }
+
+    @GetMapping("/map-zones/{zoneId}")
+    public ApiResponse<JsonNode> mapZone(@PathVariable String zoneId,
+                                         @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role, "Map zones");
+        int id = positiveId(zoneId, "zone id");
+        return ApiResponse.ok(foundMapZone(repository.mapZone(id), id));
+    }
+
+    /** 201 when created; 409 when the area is already stored (envmap's message names it). The level / name rules are
+     *  envmap's (400 with its message). */
+    @PostMapping(value = "/map-zones", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<JsonNode>> createMapZone(
+            @RequestBody(required = false) JsonNode body,
+            @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role, "Map zones");
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(repository.createMapZone(object(body))));
+    }
+
+    /** Changes the given fields (a missing or null field keeps the stored value). 404 unknown, 409 duplicate. */
+    @PatchMapping(value = "/map-zones/{zoneId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<JsonNode> updateMapZone(@PathVariable String zoneId,
+                                               @RequestBody(required = false) JsonNode body,
+                                               @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role, "Map zones");
+        int id = positiveId(zoneId, "zone id");
+        return ApiResponse.ok(foundMapZone(repository.updateMapZone(id, object(body)), id));
+    }
+
+    @PostMapping("/map-zones/{zoneId}/delete")
+    public ApiResponse<JsonNode> deleteMapZone(@PathVariable String zoneId,
+                                               @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        requireAdmin(role, "Map zones");
+        int id = positiveId(zoneId, "zone id");
+        return ApiResponse.ok(foundMapZone(repository.deleteMapZone(id), id));
+    }
+
+    private static String level(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim().toLowerCase(Locale.ROOT);
+        if (!MAP_ZONE_LEVELS.contains(trimmed)) {
+            throw new InvalidDocumentException("level must be country, state, county or municipality");
+        }
+        return trimmed;
+    }
+
+    private static String text(String value, String name) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() > MAP_ZONE_MAX_TEXT || trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw new InvalidDocumentException(name + " must be at most " + MAP_ZONE_MAX_TEXT
+                    + " characters, without control characters");
+        }
+        return trimmed;
+    }
+
+    private static JsonNode foundMapZone(JsonNode node, int id) {
+        if (node == null) {
+            throw new ApiProblemException(HttpStatus.NOT_FOUND, "not_found", "No map zone " + id);
+        }
+        return node;
+    }
+
     private static void requireAdmin(String role) {
+        requireAdmin(role, "Regulation zones");
+    }
+
+    private static void requireAdmin(String role, String what) {
         if (ViewerRole.fromHeader(role) != ViewerRole.ADMIN) {
-            throw new ApiProblemException(HttpStatus.FORBIDDEN, "forbidden", "Regulation zones are for admins only");
+            throw new ApiProblemException(HttpStatus.FORBIDDEN, "forbidden", what + " are for admins only");
         }
     }
 
