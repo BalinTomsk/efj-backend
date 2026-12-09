@@ -2,7 +2,16 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
-- 2026-12-09: **1.54.0 (not deployed) — regulation-zone shapes through envmap, admin only.** `EnvMapController`
+- 2026-12-09: **1.55.0 (not deployed) — map-zone shapes (administrative areas) through envmap, admin only.**
+  `EnvMapController` passes envmap 0.4.0's `/api/v1/envmap/map-zones` routes on: `GET /envmap/map-zones[?country=
+  &state=&level=&county=&q=&limit=]` (no shapes), `GET /envmap/map-zones/at?lon=&lat=[&country=&level=]` (every area
+  at a point), `GET /envmap/map-zones/{id}` (GeoJSON Feature), `POST /envmap/map-zones`, `PATCH /envmap/map-zones/{id}`,
+  `POST /envmap/map-zones/{id}/delete`. `level` is country, state, county or municipality. Every route, reads
+  included, needs `X-Fish-Role: admin` (403 before envmap is called); country / state / level / county / limit / id
+  are checked here (400), envmap's level, shape and 409 messages are passed on. Needs envmap 0.4.0 and envfish-db's
+  `map_zone` objects on the envmap database. **No SQL Server change.** Tests: `EnvMapControllerTest` +5.
+
+- 2026-12-09: **1.54.0 (deployed 2026-12-09, CI image 0b2ec30) — regulation-zone shapes through envmap, admin only.** `EnvMapController`
   passes envmap's new `/api/v1/envmap/zones` routes on: `GET /envmap/zones[?country=&state=]` (no shapes),
   `GET /envmap/zones/at?lon=&lat=[&country=&state=]` (every zone at a point; zones may overlap across the border),
   `GET /envmap/zones/{id}` (GeoJSON Feature), `POST /envmap/zones`, `PATCH /envmap/zones/{id}`,

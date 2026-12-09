@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * The map layers of the river viewer, the attachments of the lake "Maps" editor (1.46.0) and the documents of a water
- * body (1.49.0) and the regulation-zone shapes (1.54.0), all from the envmap service. Ids are canonical lower-case GUIDs and positive attachment / document ids,
+ * body (1.49.0) the regulation-zone shapes (1.54.0) and the administrative-area (map-zone) shapes (1.55.0), all from the envmap service. Ids are canonical lower-case GUIDs and positive attachment / document ids,
  * checked by {@code EnvMapController}.
  */
 public interface EnvMapRepository {
@@ -71,4 +71,22 @@ public interface EnvMapRepository {
 
     /** {@code {id, status: deleted}}, or {@code null} when unknown. */
     JsonNode deleteRegulationZone(int zoneId);
+
+    /** Administrative areas (country / state / county / municipality), every filter optional (null), no shapes (1.55.0). */
+    JsonNode mapZones(String country, String state, String level, String county, String query, Integer limit);
+
+    /** Every administrative area whose shape contains the point, country down to municipality. */
+    JsonNode mapZonesAt(double lon, double lat, String country, String level);
+
+    /** One administrative area as a GeoJSON Feature with its shape, or {@code null} when unknown. */
+    JsonNode mapZone(int zoneId);
+
+    /** Adds an area: {@code {id, status: created}}; a duplicate is {@link EnvMapConflictException}. */
+    JsonNode createMapZone(JsonNode body);
+
+    /** Changes the given fields: {@code {id, status: updated}}, or {@code null} when unknown. */
+    JsonNode updateMapZone(int zoneId, JsonNode body);
+
+    /** {@code {id, status: deleted}}, or {@code null} when unknown. */
+    JsonNode deleteMapZone(int zoneId);
 }
