@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.51.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.49.0: water-body documents through envmap; 1.50.0: regulation zone of a source/mouth; 1.51.0: a species&rsquo; water bodies near a point). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.53.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.49.0: water-body documents through envmap; 1.50.0: regulation zone of a source/mouth; 1.51.0: a species&rsquo; water bodies near a point; 1.53.0: <code>/river/catches/{guid}</code>). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -1475,6 +1475,42 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       </div>
       <div class="endpoint-body">
         <p class="prose" style="margin:2px 0 14px;">What the website&rsquo;s <code>wfRiverViewWeather.aspx</code> renders, for the Android app: <code>{guid, lakeName, stations:[{sid, mli, lat, lon, locName, science, weather}]}</code> &mdash; every monitoring station of the water body, <code>science</code> its latest water reading (<code>vScienceView</code>) and <code>weather</code> today&rsquo;s forecast (<code>fn_station_weather_today</code>), each <code>null</code> when the station has none (<code>dbo.fn_lake_weather_json</code>). A water body without a station has an empty <code>stations</code>. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/catches/<span class="param">{guid}</span><span class="param">?limit=</span></span></div>
+        <span class="specimen-label">Recent catch logs of a water body (docapi 1.53.0, not deployed)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">For the Android app&rsquo;s &ldquo;Recent catches&rdquo; (P4-01): the catch logs the caller may see on one water body, newest catch first, through <code>dbo.fn_catch_memo_list</code> &mdash; the website Fishing page&rsquo;s rule: public logs with a catch date or a visible photo, the caller&rsquo;s own (private ones too), every log for an admin. Each item: <code>catchLogId</code>, <code>fishId</code>, <code>species</code>, <code>catchDate</code> (<code>yyyy-MM-dd</code>), <code>weight</code> + <code>weightUnit</code>, <code>length</code> + <code>lengthUnit</code> (as logged), <code>released</code>, <code>angler</code> (the log&rsquo;s own angler, else the account&rsquo;s display name; <code>null</code> when either is an email address), <code>private</code>, <code>mine</code>. No position, notes, bait, weather or photos (the map dots come from <code>/river/mappoints</code>). Signed-in only: without <code>X-Fish-User</code> &rarr; <code>401 sign_in_required</code> before any SQL. A log is made public or private with <code>PATCH /api/v1/catch/{id}</code> <code>{"private": false}</code>.</p>
+        <table class="params">
+          <thead><tr><th>Parameter</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="pname">guid</td><td>36-char, 32-hex or braced. Anything else &rarr; <code>400 invalid_document</code> before any SQL; unknown &rarr; <code>404</code>.</td></tr>
+            <tr><td class="pname">limit</td><td>Default 20, cap 50; not a positive number &rarr; the default.</td></tr>
+          </tbody>
+        </table>
+        <div class="example-grid">
+          <div class="example">
+            <div class="example-head"><span class="caption"><strong>Guelph Lake</strong> &mdash; the SQL run on local envionx, 2026&#8209;12&#8209;07, first item of 6.</span><span class="status-code status-200">200</span></div>
+            <div class="example-body">
+              <div class="req-line"><span class="verb-inline">GET</span>/api/v1/river/catches/0c61747e-849c-20c3-5ba4-2c626455a57a?limit=5</div>
+              <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button><span class="p">{</span> <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span> <span class="k">"guid"</span><span class="p">:</span> <span class="s">"0C61747E-849C-20C3-5BA4-2C626455A57A"</span><span class="p">,</span> <span class="k">"lakeName"</span><span class="p">:</span> <span class="s">"Guelph Lake"</span><span class="p">,</span> <span class="k">"limit"</span><span class="p">:</span> <span class="n">5</span><span class="p">,</span>
+    <span class="k">"catches"</span><span class="p">:</span> <span class="p">[</span> <span class="p">{</span> <span class="k">"catchLogId"</span><span class="p">:</span> <span class="s">"01A034AF-60F9-71EF-A12C-0EDF63E756D0"</span><span class="p">,</span> <span class="k">"fishId"</span><span class="p">:</span> <span class="s">"4F023204-CDAF-4FAE-BF7F-E9319794E8FF"</span><span class="p">,</span> <span class="k">"species"</span><span class="p">:</span> <span class="s">"Carp, Common"</span><span class="p">,</span>
+      <span class="k">"catchDate"</span><span class="p">:</span> <span class="s">"2026-08-22"</span><span class="p">,</span> <span class="k">"weight"</span><span class="p">:</span> <span class="n">2.05</span><span class="p">,</span> <span class="k">"weightUnit"</span><span class="p">:</span> <span class="s">"kg"</span><span class="p">,</span> <span class="k">"length"</span><span class="p">:</span> <span class="n">48.0</span><span class="p">,</span> <span class="k">"lengthUnit"</span><span class="p">:</span> <span class="s">"cm"</span><span class="p">,</span> <span class="k">"released"</span><span class="p">:</span> <span class="z">null</span><span class="p">,</span>
+      <span class="k">"angler"</span><span class="p">:</span> <span class="s">"Antuan Severus"</span><span class="p">,</span> <span class="k">"private"</span><span class="p">:</span> <span class="z">false</span><span class="p">,</span> <span class="k">"mine"</span><span class="p">:</span> <span class="z">false</span> <span class="p">},</span> <span class="n">…</span> <span class="p">]</span> <span class="p">},</span> <span class="k">"error"</span><span class="p">:</span> <span class="z">null</span> <span class="p">}</span></pre>
+            </div>
+          </div>
+          <div class="example">
+            <div class="example-head"><span class="caption"><strong>No signed-in user</strong> &mdash; refused before SQL.</span><span class="status-code status-400">401</span></div>
+            <div class="example-body">
+              <div class="req-line"><span class="verb-inline">GET</span>/api/v1/river/catches/0c61747e-849c-20c3-5ba4-2c626455a57a</div>
+              <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button><span class="p">{</span> <span class="k">"data"</span><span class="p">:</span> <span class="z">null</span><span class="p">,</span> <span class="k">"error"</span><span class="p">:</span> <span class="p">{</span><span class="k">"code"</span><span class="p">:</span> <span class="s">"sign_in_required"</span><span class="p">,</span> <span class="k">"message"</span><span class="p">:</span> <span class="s">"Sign in to see catch logs"</span><span class="p">}</span> <span class="p">}</span></pre>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

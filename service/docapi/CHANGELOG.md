@@ -2,6 +2,14 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-09: **1.53.0 (not deployed) — `GET /api/v1/river/catches/{guid}?limit=`** for envfish-droid P4-01 (public
+  catches, "Recent catches" on the water-body page). The catch logs the caller may see on one water body, newest catch
+  first, through the existing `dbo.fn_catch_memo_list` (inline JDBC, `JdbcRiverQueryRepository.CATCHES_SQL`; ran on
+  local envionx, Guelph Lake 62 ms): species, size, date, released, `angler` (the log's angler, else the account's
+  `userName`; null when either is an email address), `private`, `mine`. No position, notes, bait, weather or photos.
+  Signed-in only (401 without `X-Fish-User`), limit default 20 / cap 50. **No SQL to apply on prod** (no new object).
+  Version 1.53.0: 1.48.0 to 1.51.0 are on main and 1.52.0 is P4-02's.
+  Tests: `RiverControllerTest` +4.
 - 2026-12-08: **1.51.0 (built, not deployed) — `GET /api/v1/fish/{guid}/near`** for the envfish-droid "best water for
   this fish near me" list (P3-04): the water bodies where the species is recorded within a radius of a point, nearest
   first, with distance, best probability and the linked station `sids` (`dbo.fn_fish_waters_near_json`, new in

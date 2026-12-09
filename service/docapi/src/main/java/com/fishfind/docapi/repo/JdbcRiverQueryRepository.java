@@ -192,6 +192,56 @@ public class JdbcRiverQueryRepository implements RiverQueryRepository {
             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER""";
 
     /**
+     * A water body's recent catch logs for the app (1.53.0), on the existing {@code dbo.fn_catch_memo_list} only:
+     * what the website's Fishing page shows the viewer, newest catch first, at most {@code limit}. Deliberately
+     * narrow: no position, notes, bait, weather or photo; the display name is dropped when it is an email address
+     * (early Google sign-ins stored the email as {@code userName}). Parameters: limit, viewer (for {@code mine}),
+     * viewer, admin bit, lake. Run on a real SQL Server (local envionx, Guelph Lake 62 ms) before release.
+     */
+    static final String CATCHES_SQL = """
+            SET NOCOUNT ON;
+            SELECT
+                l.Lake_id AS guid,
+                l.lake_name AS lakeName,
+                JSON_QUERY(COALESCE((SELECT TOP (?) c.catch_memo_id AS catchLogId, c.catch_memo_fish_id AS fishId,
+                        c.catch_memo_species AS species,
+                        CONVERT(char(10), c.catch_memo_catch_date, 23) AS catchDate,
+                        c.catch_memo_weight AS weight, c.catch_memo_weight_unit AS weightUnit,
+                        c.catch_memo_length AS [length], c.catch_memo_length_unit AS lengthUnit,
+                        c.catch_memo_released AS released,
+                        COALESCE(
+                            CASE WHEN c.catch_memo_angler LIKE N'%@%' THEN NULL ELSE NULLIF(LTRIM(RTRIM(c.catch_memo_angler)), N'') END,
+                            CASE WHEN c.catch_memo_user_name LIKE N'%@%' THEN NULL ELSE NULLIF(LTRIM(RTRIM(c.catch_memo_user_name)), N'') END) AS angler,
+                        c.catch_memo_private AS [private],
+                        CAST(CASE WHEN c.catch_memo_userid = ? THEN 1 ELSE 0 END AS bit) AS mine
+                    FROM dbo.fn_catch_memo_list(l.Lake_id, ?, ?) c
+                    ORDER BY COALESCE(c.catch_memo_catch_date, c.catch_memo_created) DESC, c.catch_memo_id
+                    FOR JSON PATH, INCLUDE_NULL_VALUES), '[]')) AS catches
+            FROM dbo.Lake l WHERE l.Lake_id = ?
+            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER""";
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "catchesFallback")
+    public JsonNode catches(String lakeId, String viewerId, boolean admin, int limit) {
+        List<String> rows = jdbc.query(CATCHES_SQL, ps -> {
+            ps.setInt(1, limit);
+            ps.setString(2, viewerId);
+            ps.setString(3, viewerId);
+            ps.setBoolean(4, admin);
+            ps.setString(5, lakeId);
+        }, (rs, i) -> rs.getString(1));
+        String json = String.join("", rows);
+        return json.isBlank() ? null : parse(json);
+    }
+
+    /** Circuit-breaker fallback for {@link #catches}. */
+    @SuppressWarnings("unused")
+    public JsonNode catchesFallback(String lakeId, String viewerId, boolean admin, int limit, Throwable ex) {
+        throw new RuntimeException("SQL river-catches query failed for id " + lakeId, ex);
+    }
+
+    /**
      * Not served here: the Weather tab comes from env_service ({@link EnvRiverQueryRepository}, 1.45.0). The SQL Server
      * read ({@code dbo.fn_lake_weather_json}) was removed in 1.45.1, since its tables are no longer written.
      */

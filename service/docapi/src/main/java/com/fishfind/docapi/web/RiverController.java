@@ -13,6 +13,7 @@ import com.fishfind.docapi.repo.RiverQueryRepository;
 import com.fishfind.docapi.repo.RiverSearchCriteria;
 import com.fishfind.docapi.service.ApiProblemException;
 import com.fishfind.docapi.service.DocumentNotFoundException;
+import com.fishfind.docapi.service.ApiProblemException;
 import com.fishfind.docapi.service.InvalidDocumentException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -605,6 +606,53 @@ public class RiverController {
             throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
         }
         return ApiResponse.ok(document);
+    }
+
+    static final int CATCHES_DEFAULT_LIMIT = 20;
+    static final int CATCHES_MAX_LIMIT = 50;
+
+    /**
+     * A water body's recent catch logs for the envfish-droid "Recent catches" list (1.53.0): what the website's
+     * Fishing page shows the caller (public complete logs, the caller's own, all for an admin), newest catch first,
+     * without position, notes, bait, weather or photos. Signed-in only: without {@value Caller#USER_HEADER} it is
+     * {@code 401 sign_in_required} and nothing is queried. The GUID is validated before the repository is called.
+     *
+     * @param guid  the water body's GUID (36-char, 32-hex or braced)
+     * @param limit 1..{@value #CATCHES_MAX_LIMIT}, default {@value #CATCHES_DEFAULT_LIMIT}; anything else is the default
+     *              (over the cap is the cap)
+     * @return {@code {guid, lakeName, limit, catches:[{catchLogId, fishId, species, catchDate, weight, weightUnit, length,
+     *         lengthUnit, released, angler, private, mine}]}}; an empty {@code catches} (never 404) when it has none
+     */
+    @GetMapping("/catches/{guid}")
+    public ApiResponse<JsonNode> catches(
+            @PathVariable String guid,
+            @RequestParam(required = false) String limit,
+            @RequestHeader(value = Caller.USER_HEADER, required = false) String user,
+            @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        String id = normalizeGuid(guid);
+        Caller caller = Caller.fromHeaders(role, user);
+        if (caller.userId() == null) {
+            throw new ApiProblemException(HttpStatus.UNAUTHORIZED, "sign_in_required", "Sign in to see catch logs");
+        }
+        int n = catchesLimit(limit);
+        JsonNode document = queryRepository.catches(id, caller.userId(), caller.role() == ViewerRole.ADMIN, n);
+        if (document == null) {
+            throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
+        }
+        if (document instanceof ObjectNode out) {
+            out.put("limit", n);
+        }
+        return ApiResponse.ok(document);
+    }
+
+    static int catchesLimit(String raw) {
+        if (raw == null) return CATCHES_DEFAULT_LIMIT;
+        try {
+            int n = Integer.parseInt(raw.trim());
+            return n < 1 ? CATCHES_DEFAULT_LIMIT : Math.min(n, CATCHES_MAX_LIMIT);
+        } catch (NumberFormatException ex) {
+            return CATCHES_DEFAULT_LIMIT;
+        }
     }
 
     /**

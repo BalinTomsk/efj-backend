@@ -224,6 +224,7 @@ com.fishfind.docapi
 │   ├── RiverQueryRepository       # interface: unfished/description/fish/source/mouth(lakeId) +
 │   │                              #   search(RiverSearchCriteria) (1.19.0; stateId 1.23.0; region/type/sort/offset 1.26.0) +
 │   │                              #   tributaries(lakeId, limit) (1.22.0) + barriers(lakeId) (1.24.0) + weather(lakeId) (1.35.0)
+│   │                              #   + mapPoints (1.38.0) + catches(lakeId, viewer, admin, limit) (1.53.0, /river/catches)
 │   ├── RiverSearchCriteria        # record: the 11 normalized search arguments + SORTS (1.26.0)
 │   ├── ForecastQueryRepository    # interface: stations / plot / reasoning (1.31.0, /api/v1/forecast)
 │   ├── InMemoryForecastQueryRepository / HttpForecastQueryRepository (env_service, 1.45.0; the JDBC one

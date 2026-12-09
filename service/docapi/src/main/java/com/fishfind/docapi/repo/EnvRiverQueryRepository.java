@@ -180,6 +180,11 @@ public class EnvRiverQueryRepository implements RiverQueryRepository {
     }
 
     @Override
+    public JsonNode catches(String lakeId, String viewerId, boolean admin, int limit) {
+        return sql.catches(lakeId, viewerId, admin, limit);
+    }
+
+    @Override
     public JsonNode search(RiverSearchCriteria criteria) {
         return sql.search(criteria);
     }

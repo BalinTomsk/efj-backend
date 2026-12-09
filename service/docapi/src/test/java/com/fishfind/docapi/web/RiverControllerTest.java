@@ -534,6 +534,68 @@ class RiverControllerTest {
         verify(queryRepository, never()).mapPoints(eq("not-a-guid"), any(), anyBoolean());
     }
 
+    // ---- recent catches (1.53.0) ----
+
+    @Test
+    void catchesPassTheSignedInUserRoleAndLimit() throws Exception {
+        when(queryRepository.catches("0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11", "11111111-2222-3333-4444-555555555555", false, 5))
+                .thenReturn(objectMapper.readTree("{\"guid\":\"0C4A6E4C-849C-20C3-9E4F-5E1CBD3A1A11\",\"lakeName\":\"Guelph Lake\","
+                        + "\"catches\":[{\"catchLogId\":\"C1\",\"species\":\"Carp, Common\",\"catchDate\":\"2026-08-22\","
+                        + "\"weight\":2.05,\"weightUnit\":\"kg\",\"angler\":\"Antuan\",\"private\":false,\"mine\":false}]}"));
+
+        mockMvc.perform(get("/api/v1/river/catches/0C4A6E4C849C20C39E4F5E1CBD3A1A11?limit=5")
+                        .header(Caller.USER_HEADER, "11111111-2222-3333-4444-555555555555")
+                        .header(ViewerRole.HEADER, "user"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.catches[0].angler").value("Antuan"))
+                .andExpect(jsonPath("$.data.limit").value(5))
+                .andExpect(jsonPath("$.error").doesNotExist());
+    }
+
+    @Test
+    void catchesLimitDefaultsTo20AndIsCappedAt50AndAnAdminIsPassed() throws Exception {
+        when(queryRepository.catches(anyString(), any(), anyBoolean(), anyInt()))
+                .thenReturn(objectMapper.readTree("{\"guid\":\"x\",\"catches\":[]}"));
+        String user = "11111111-2222-3333-4444-555555555555";
+
+        mockMvc.perform(get("/api/v1/river/catches/0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11").header(Caller.USER_HEADER, user))
+                .andExpect(status().isOk());
+        verify(queryRepository).catches("0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11", user, false, 20);
+
+        mockMvc.perform(get("/api/v1/river/catches/0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11?limit=999")
+                        .header(Caller.USER_HEADER, user).header(ViewerRole.HEADER, "admin"))
+                .andExpect(status().isOk());
+        verify(queryRepository).catches("0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11", user, true, 50);
+
+        mockMvc.perform(get("/api/v1/river/catches/0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11?limit=abc").header(Caller.USER_HEADER, user))
+                .andExpect(status().isOk());
+        verify(queryRepository, times(2)).catches("0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11", user, false, 20);
+    }
+
+    @Test
+    void catchesWithoutASignedInUserAre401AndNeverQuery() throws Exception {
+        mockMvc.perform(get("/api/v1/river/catches/0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("sign_in_required"));
+        mockMvc.perform(get("/api/v1/river/catches/0c4a6e4c-849c-20c3-9e4f-5e1cbd3a1a11").header(Caller.USER_HEADER, "not-a-guid"))
+                .andExpect(status().isUnauthorized());
+        verify(queryRepository, never()).catches(anyString(), any(), anyBoolean(), anyInt());
+    }
+
+    @Test
+    void catchesOfAnUnknownGuidAre404AndOfAMalformedOne400() throws Exception {
+        when(queryRepository.catches(anyString(), any(), anyBoolean(), anyInt())).thenReturn(null);
+        String user = "11111111-2222-3333-4444-555555555555";
+        mockMvc.perform(get("/api/v1/river/catches/00000000-0000-0000-0000-000000000000").header(Caller.USER_HEADER, user))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+
+        mockMvc.perform(get("/api/v1/river/catches/not-a-guid").header(Caller.USER_HEADER, user))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_document"));
+        verify(queryRepository, never()).catches(eq("not-a-guid"), any(), anyBoolean(), anyInt());
+    }
+
     // ---- weather (1.35.0) ----
 
     @Test
