@@ -207,6 +207,67 @@ public class FishController extends AbstractDocumentController {
         return ApiResponse.ok(result);
     }
 
+    /** {@code /{guid}/near}: radius in km (default, most) and items (default, most). */
+    static final int NEAR_RADIUS_DEFAULT = 50;
+    static final int NEAR_RADIUS_MAX = 200;
+    static final int NEAR_DEFAULT = 50;
+    static final int NEAR_MAX = 100;
+
+    /** Same as {@code /forecast/stations}: the app may reuse an answer for 5 minutes. */
+    private static final CacheControl NEAR_CACHE = CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate();
+
+    /**
+     * The water bodies where one species is recorded within a radius of a point, nearest first (docapi 1.46.0, the
+     * envfish-droid "Best water for this fish near me" list, P3-04): {@code dbo.fn_fish_waters_near_json}. Each item
+     * carries its distance (to the nearer of source and mouth), the species' best probability there and the
+     * {@code sids} of the water stations linked to it, which the app matches with {@code /forecast/stations}.
+     * The point is rounded to 0.01° (about 1 km) so nearby requests share the client cache.
+     *
+     * @param guid   the species GUID, any case, braces allowed
+     * @param lat    required, -90..90
+     * @param lon    required, -180..180
+     * @param radius km, default {@value #NEAR_RADIUS_DEFAULT}, 1..{@value #NEAR_RADIUS_MAX} (clamped)
+     * @param limit  default {@value #NEAR_DEFAULT}, 1..{@value #NEAR_MAX} (clamped)
+     * @return {@code {fishId, lat, lon, radiusKm, limit, total, items:[{lakeId, lakeName, altName, locType, country,
+     *         state, probability, distanceKm, sids}]}}; empty {@code items} (never 404) when none is near or the
+     *         species is unknown
+     * @throws InvalidDocumentException on a malformed GUID or a missing/bad lat or lon (→ 400, no SQL)
+     */
+    @GetMapping("/{guid}/near")
+    public ResponseEntity<ApiResponse<JsonNode>> near(@PathVariable String guid,
+                                                      @RequestParam(required = false) String lat,
+                                                      @RequestParam(required = false) String lon,
+                                                      @RequestParam(required = false) String radius,
+                                                      @RequestParam(required = false) String limit) {
+        String fishId = RiverController.normalizeGuid(guid);
+        double la = round2(requireCoordinate(lat, "lat", 90));
+        double lo = round2(requireCoordinate(lon, "lon", 180));
+        int r = clampInt(radius, NEAR_RADIUS_DEFAULT, 1, NEAR_RADIUS_MAX);
+        int n = clampInt(limit, NEAR_DEFAULT, 1, NEAR_MAX);
+        return ResponseEntity.ok().cacheControl(NEAR_CACHE)
+                .body(ApiResponse.ok(queryRepository.watersNear(fishId, la, lo, r, n)));
+    }
+
+    /** A required coordinate within -max..max, else a 400 before any SQL. */
+    static double requireCoordinate(String value, String name, double max) {
+        if (value == null || value.isBlank()) {
+            throw new InvalidDocumentException(name + " is required");
+        }
+        try {
+            double v = Double.parseDouble(value.trim());
+            if (Double.isFinite(v) && v >= -max && v <= max) {
+                return v;
+            }
+        } catch (NumberFormatException ignored) {
+            // falls through to the 400
+        }
+        throw new InvalidDocumentException(name + " must be a number between -" + (int) max + " and " + (int) max);
+    }
+
+    static double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
+    }
+
     /** An integer parameter: the default when absent or not a number, clamped to min..max. */
     static int clampInt(String raw, int fallback, int min, int max) {
         if (raw == null || raw.isBlank()) return fallback;

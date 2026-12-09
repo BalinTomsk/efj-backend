@@ -2,6 +2,13 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-08: **1.51.0 (built, not deployed) — `GET /api/v1/fish/{guid}/near`** for the envfish-droid "best water for
+  this fish near me" list (P3-04): the water bodies where the species is recorded within a radius of a point, nearest
+  first, with distance, best probability and the linked station `sids` (`dbo.fn_fish_waters_near_json`, new in
+  envfish-db, **must be applied before this version is deployed**). `lat`/`lon` required (rounded to 0.01°), `radius`
+  1..200 km (default 50), `limit` 1..100 (default 50); 400 before any SQL on a bad GUID or point; `Cache-Control:
+  private, max-age=300`. Added `FishQueryRepository.watersNear` (+ in-memory and JDBC). Tests: `FishControllerTest` (+3).
+
 - 2026-12-08: **1.50.0 (not deployed) — assign a regulation zone to a source/mouth.** New
   `PATCH /api/v1/river/zone/{guid}`, admin only (`X-Fish-Role` admin, else 403): body
   `{"zone": 1..9999 | null, "end": "source" | "mouth" | "both"}` (`end` defaults to `both`, `null` clears). Writes

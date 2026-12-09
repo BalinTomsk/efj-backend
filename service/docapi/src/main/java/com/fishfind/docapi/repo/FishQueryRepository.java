@@ -72,6 +72,21 @@ public interface FishQueryRepository {
     JsonNode waterBodies(String fishId, String country, String state, Integer locType, int minProbability, int limit);
 
     /**
+     * The water bodies where one species is recorded within a radius of a point, nearest first, backed by
+     * {@code dbo.fn_fish_waters_near_json} (docapi 1.46.0, {@code GET /fish/{guid}/near}, envfish-droid P3-04).
+     * The caller validates every argument.
+     *
+     * @param fishId   canonical species GUID
+     * @param lat      latitude, -90..90
+     * @param lon      longitude, -180..180
+     * @param radiusKm 1..200
+     * @param limit    1..100 items; {@code total} still counts every water body in the radius
+     * @return {@code {fishId, lat, lon, radiusKm, limit, total, items:[{lakeId, lakeName, altName, locType, country,
+     *         state, probability, distanceKm, sids}]}}; never {@code null}
+     */
+    JsonNode watersNear(String fishId, double lat, double lon, int radiusKm, int limit);
+
+    /**
      * Everything known about one species, without images, backed by {@code dbo.fn_fish_info_json}. Used by
      * the MCP tool {@code get_fish} (1.27.0). The caller validates the GUID first.
      *

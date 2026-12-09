@@ -18,6 +18,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -430,5 +431,45 @@ class FishControllerTest {
         mockMvc.perform(get("/api/v1/fish/" + id + "/waters").param("state", "ONT")).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/fish/" + id + "/waters").param("locType", "0")).andExpect(status().isBadRequest());
         verify(queryRepository, never()).waterBodies(anyString(), any(), any(), any(), anyInt(), anyInt());
+    }
+    @Test
+    void nearRoundsThePointClampsAndCachesPrivately() throws Exception {
+        String id = "2cffb500-3e59-4120-9460-055856e9ac5c";
+        when(queryRepository.watersNear(id, 43.46, -80.52, FishController.NEAR_RADIUS_MAX, FishController.NEAR_MAX))
+                .thenReturn(objectMapper.readTree("{\"total\":1,\"items\":[{\"lakeName\":\"Conestogo River\","
+                        + "\"distanceKm\":12.3,\"probability\":100,\"sids\":[263855]}]}"));
+
+        mockMvc.perform(get("/api/v1/fish/" + id.toUpperCase() + "/near").param("lat", "43.4643")
+                        .param("lon", "-80.5204").param("radius", "999").param("limit", "999"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=300, private"))
+                .andExpect(jsonPath("$.data.items[0].lakeName").value("Conestogo River"))
+                .andExpect(jsonPath("$.data.items[0].sids[0]").value(263855));
+    }
+
+    @Test
+    void nearUsesTheDefaultsForMissingOrGarbageRadiusAndLimit() throws Exception {
+        String id = "2cffb500-3e59-4120-9460-055856e9ac5c";
+        when(queryRepository.watersNear(anyString(), anyDouble(), anyDouble(), anyInt(), anyInt()))
+                .thenReturn(objectMapper.readTree("{\"total\":0,\"items\":[]}"));
+
+        mockMvc.perform(get("/api/v1/fish/" + id + "/near").param("lat", "43.45").param("lon", "-80.49")
+                        .param("radius", "x"))
+                .andExpect(status().isOk());
+        verify(queryRepository).watersNear(id, 43.45, -80.49, FishController.NEAR_RADIUS_DEFAULT,
+                FishController.NEAR_DEFAULT);
+    }
+
+    @Test
+    void nearRefusesABadFishOrPointBeforeAnySql() throws Exception {
+        String id = "2cffb500-3e59-4120-9460-055856e9ac5c";
+        mockMvc.perform(get("/api/v1/fish/not-a-guid/near").param("lat", "43").param("lon", "-80"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/fish/" + id + "/near").param("lon", "-80")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/fish/" + id + "/near").param("lat", "91").param("lon", "-80"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/fish/" + id + "/near").param("lat", "43").param("lon", "abc"))
+                .andExpect(status().isBadRequest());
+        verify(queryRepository, never()).watersNear(anyString(), anyDouble(), anyDouble(), anyInt(), anyInt());
     }
 }

@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.50.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.49.0: water-body documents through envmap; 1.50.0: regulation zone of a source/mouth). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.51.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.49.0: water-body documents through envmap; 1.50.0: regulation zone of a source/mouth; 1.51.0: a species&rsquo; water bodies near a point). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -983,6 +983,32 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
             "query": { "fishId": "2cffb500-&hellip;", "country": "US", "state": null, "locType": 1, "minProbability": 0 } },
   "error": null, "meta": { &hellip; } }</pre>
         <p class="prose" style="margin:8px 0 0;">Shape verified against a 1.43.0 build (in-memory profile: <code>{"total":0,"limit":20,"items":[],"query":{&hellip;}}</code>); item fields are those of <code>/fish/page</code>&rsquo;s <code>waters</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/{guid}/near<span class="param">?lat=&amp;lon=&amp;radius=&amp;limit=</span></span></div>
+        <span class="specimen-label">a species&rsquo; water bodies near a point &mdash; 1.51.0, built 2026&#8209;12&#8209;08, not deployed</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">For the envfish-droid &ldquo;Best water for this fish near me&rdquo; list (P3-04). Backed by <code>dbo.fn_fish_waters_near_json</code> through <code>FishQueryRepository.watersNear</code>. Each water body holding the species once, nearest first (distance to the nearest of its source, mouth and linked water stations, so a long river counts where it passes the point), with the species&rsquo; best probability there and the <code>sids</code> of its linked water stations &mdash; the same <code>sid</code> as <code>/forecast/stations</code>, so the app attaches today&rsquo;s chance. Every parameter is checked before SQL. Empty <code>items</code>, never <code>404</code>. <code>Cache-Control: private, max-age=300</code>.</p>
+        <table class="params">
+          <thead><tr><th>Parameter</th><th>Required</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="pname">guid</td><td><span class="req">Required</span></td><td>Species GUID, any case, braces allowed; malformed &rArr; <code>400</code></td></tr>
+            <tr><td class="pname">lat</td><td><span class="req">Required</span></td><td>-90..90, rounded to 0.01&deg;; missing or out of range &rArr; <code>400</code></td></tr>
+            <tr><td class="pname">lon</td><td><span class="req">Required</span></td><td>-180..180, rounded to 0.01&deg;; missing or out of range &rArr; <code>400</code></td></tr>
+            <tr><td class="pname">radius</td><td>Optional</td><td>km, 1..200, default 50, clamped; garbage &rArr; default</td></tr>
+            <tr><td class="pname">limit</td><td>Optional</td><td>1..100, default 50, clamped; <code>total</code> counts every match</td></tr>
+          </tbody>
+        </table>
+<pre class="mono">GET /api/v1/fish/2cffb500-3e59-4120-9460-055856e9ac5c/near?lat=43.46&amp;lon=-80.52&amp;radius=50&amp;limit=2
+{ "data": { "fishId": "2CFFB500-3E59-4120-9460-055856E9AC5C", "lat": 43.46000, "lon": -80.52000, "radiusKm": 50.0, "limit": 2, "total": 22,
+            "items": [ { "lakeId": "&hellip;", "lakeName": "Conestogo River", "altName": null, "locType": 2, "country": "CA", "state": "ON",
+                         "probability": 100, "distanceKm": 9.1, "sids": [263855, 266354, 266357, 268008] } ] },
+  "error": null, "meta": { &hellip; } }</pre>
+        <p class="prose" style="margin:8px 0 0;">Shape from the function run on local envionx (Walleye, 50 km of Waterloo: 22 water bodies, 0.2&ndash;0.4 s); values abbreviated.</p>
       </div>
     </div>
 
@@ -2250,6 +2276,7 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
           <tr><td class="qctrl">Forecast</td><td class="qpath">GET /api/v1/forecast/reasoning/{sid}?fish=&amp;day=</td><td>200</td><td>Reasoning tab facts</td></tr>
           <tr><td class="qctrl">Catch</td><td class="qpath">PATCH /api/v1/catch/{id}</td><td>200 / 404 / 403</td><td>1.43.0 &mdash; the caller&rsquo;s own log only; 60-day window</td></tr>
           <tr><td class="qctrl">Fish</td><td class="qpath">GET /api/v1/fish/{guid}/waters</td><td>200 / 400</td><td>1.43.0 &mdash; for the MCP tool find_water_bodies_by_fish (mcp-env)</td></tr>
+          <tr><td class="qctrl">Fish</td><td class="qpath">GET /api/v1/fish/{guid}/near?lat=&amp;lon=</td><td>200 / 400</td><td>1.51.0 &mdash; best water for a fish near a point (envfish-droid P3-04)</td></tr>
           <tr><td class="qctrl">MCP</td><td class="qpath">POST /api/v1/mcp</td><td>404</td><td>removed in 1.43.0 &mdash; served by mcp-env behind cproxy</td></tr>
         </tbody>
       </table>
