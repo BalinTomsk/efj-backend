@@ -20,7 +20,10 @@ import com.fishfind.docapi.repo.JdbcRiverQueryRepository;
 import com.fishfind.docapi.repo.CachingForecastQueryRepository;
 import com.fishfind.docapi.repo.ForecastQueryRepository;
 import com.fishfind.docapi.repo.CachingMapQueryRepository;
+import com.fishfind.docapi.repo.CachingIpBlockRepository;
 import com.fishfind.docapi.repo.CachingWaterListQueryRepository;
+import com.fishfind.docapi.repo.IpBlockRepository;
+import com.fishfind.docapi.repo.JdbcIpBlockRepository;
 import com.fishfind.docapi.repo.JdbcWaterListQueryRepository;
 import com.fishfind.docapi.repo.WaterListQueryRepository;
 import com.fishfind.docapi.repo.WaterListWarmup;
@@ -271,6 +274,20 @@ public class JdbcStoreConfig {
     public WaterListQueryRepository waterListQueryRepository(
             @Qualifier("jdbcWaterListQueryRepository") WaterListQueryRepository jdbcWaterListQueryRepository) {
         return new CachingWaterListQueryRepository(jdbcWaterListQueryRepository);
+    }
+
+    /** 1.59.0: {@code dbo.IsIpBlocked} / {@code dbo.IsIpBanned}, a bean in its own right for Resilience4j. */
+    @Bean
+    public IpBlockRepository jdbcIpBlockRepository(JdbcTemplate jdbc) {
+        return new JdbcIpBlockRepository(jdbc);
+    }
+
+    /** What {@code IpBlockController} injects: 5 minutes per address in front of {@link #jdbcIpBlockRepository}. */
+    @Bean
+    @Primary
+    public IpBlockRepository ipBlockRepository(
+            @Qualifier("jdbcIpBlockRepository") IpBlockRepository jdbcIpBlockRepository) {
+        return new CachingIpBlockRepository(jdbcIpBlockRepository);
     }
 
     /**

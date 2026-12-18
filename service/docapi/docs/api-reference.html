@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.58.2</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;17 (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body; 1.58.0: the cached water list of <code>Editor/WindshieldListCA.aspx</code>). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.59.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;17 (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body; 1.58.0: the cached water list of <code>Editor/WindshieldListCA.aspx</code>). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -388,6 +388,7 @@
     <a href="#catch" class="impl"><span class="n">●</span>Catch log</a>
     <a href="#comments" class="impl"><span class="n">●</span>Comments</a>
     <a href="#waterlist" class="impl"><span class="n">●</span>Water list</a>
+    <a href="#ipblock" class="impl"><span class="n">●</span>IP ban check</a>
     <a href="#access">Access &amp; errors</a>
     <a href="#quickref">Quick reference</a>
   </nav>
@@ -2325,6 +2326,14 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       </div>
       <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_lake_last_edited_json</code>: <code>{"lakeId": "&hellip;"}</code> (lower case; <code>null</code> when there is none). Held 1 minute.</p></div>
     </div>
+  </section>
+
+  <section class="block" id="ipblock">
+    <div class="block-head">
+      <h2 class="display">IP ban check</h2>
+      <span class="tag">IpBlockController · /api/v1/ip-block</span>
+    </div>
+    <p class="prose" style="margin-bottom:22px;"><strong>NEW 2026&#8209;12&#8209;18, docapi 1.59.0.</strong> The website&rsquo;s per-request ban check for pages that read only docapi (<code>Editor/WindshieldListCA.aspx</code>), so they open no SQL Server connection. <code>GET /api/v1/ip-block?ip=&amp;cloud=</code> &rarr; <code>{"blocked":true|false}</code>: <code>cloud=true</code> (default) <code>dbo.IsIpBlocked</code> (banned or cloud-provider address), <code>cloud=false</code> <code>dbo.IsIpBanned</code> (banned only). Held 5 minutes per address (<code>CachingIpBlockRepository</code>); a failure is not stored (500, which the website treats as not blocked, as it did a failed SQL check). Empty <code>ip</code>: not blocked, no read; not an IPv4/IPv6 address: 400.</p>
   </section>
 
   <section class="block" id="access">
