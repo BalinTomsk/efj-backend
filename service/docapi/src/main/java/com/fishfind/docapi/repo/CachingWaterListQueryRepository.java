@@ -27,7 +27,15 @@ public class CachingWaterListQueryRepository implements WaterListQueryRepository
     public static final int MAX_SEARCHES = 200;
     public static final int MAX_NEAR = 200;
 
+    /** {@code Resources/RscRiverList.aspx} (1.60.0): every type/letter/monitor/fish/page combination is its own key. */
+    public static final int MAX_BROWSE_PAGES = 4000;
+    public static final int MAX_BROWSE_LETTERS = 2000;
+    public static final int MAX_STATES = 50;
+
     private final WaterListQueryRepository delegate;
+    private final TtlLru<JsonNode> browse;
+    private final TtlLru<JsonNode> browseLetters;
+    private final TtlLru<JsonNode> states;
     private final TtlLru<JsonNode> letters;
     private final TtlLru<JsonNode> pages;
     private final TtlLru<JsonNode> searches;
@@ -45,6 +53,31 @@ public class CachingWaterListQueryRepository implements WaterListQueryRepository
         this.searches = new TtlLru<>(MAX_SEARCHES, TTL_MILLIS, clock);
         this.near = new TtlLru<>(MAX_NEAR, TTL_MILLIS, clock);
         this.lastEdited = new TtlLru<>(1, LAST_EDITED_TTL_MILLIS, clock);
+        this.browse = new TtlLru<>(MAX_BROWSE_PAGES, TTL_MILLIS, clock);
+        this.browseLetters = new TtlLru<>(MAX_BROWSE_LETTERS, TTL_MILLIS, clock);
+        this.states = new TtlLru<>(MAX_STATES, TTL_MILLIS, clock);
+    }
+
+    @Override
+    public JsonNode browse(String country, String state, int locType, String letter, boolean monitor, boolean fish,
+                           int page) {
+        String key = country + "|" + state + "|" + locType + "|" + letter + "|" + flag(monitor) + flag(fish) + "|" + page;
+        return browse.get(key, () -> delegate.browse(country, state, locType, letter, monitor, fish, page));
+    }
+
+    @Override
+    public JsonNode browseLetters(String country, String state, int locType, boolean monitor, boolean fish) {
+        String key = country + "|" + state + "|" + locType + "|" + flag(monitor) + flag(fish);
+        return browseLetters.get(key, () -> delegate.browseLetters(country, state, locType, monitor, fish));
+    }
+
+    @Override
+    public JsonNode states(String country) {
+        return states.get(country, () -> delegate.states(country));
+    }
+
+    private static char flag(boolean b) {
+        return b ? '1' : '0';
     }
 
     @Override

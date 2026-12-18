@@ -2,6 +2,15 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-18: **1.60.0 — the browse list of `Resources/RscRiverList.aspx`, cached.** Three more `WaterListController`
+  endpoints so that public page reads nothing from SQL Server: `GET /api/v1/river/list/browse` (one 25-row page with
+  the page's `monitor`/`fish` filters and its columns, `itg` = total rows), `/river/list/browse/letters` (the A-Z bar)
+  and `/river/list/states?country=` (the state drop-down). **No database change:** `JdbcWaterListQueryRepository`
+  runs the page's own `dbo.fn_river_list` / `fn_river_sym` / `fn_resource_state` wrapped in `FOR JSON` (lake ids
+  lower-cased, as the page showed them). Cached with no expiry like the water list (`CachingWaterListQueryRepository`,
+  LRU 4,000 / 2,000 / 50); `WaterListWarmup.warmBrowse` loads the CA and US default views at startup. Tests:
+  `WaterListRepositoryTest` (+6), `WaterListControllerTest` (+4); 588 pass.
+
 - 2026-12-18: **1.59.0 — `GET /api/v1/ip-block`.** The website's per-request ban check for pages that read only docapi
   (`Editor/WindshieldListCA.aspx`), so they open no SQL Server connection: `{"blocked":bool}` from `dbo.IsIpBlocked`
   (`cloud=true`, default) or `dbo.IsIpBanned` (`cloud=false`), 5 minutes per address (`CachingIpBlockRepository`,

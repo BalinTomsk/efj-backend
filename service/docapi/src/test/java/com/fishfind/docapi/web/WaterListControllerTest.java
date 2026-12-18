@@ -113,4 +113,52 @@ class WaterListControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.lakeId").doesNotExist());
     }
+
+    @Test
+    void browseNormalizesItsArgumentsAndPassesTheFilters() throws Exception {
+        when(repository.browse("CA", "ON", 2, "A", false, true, 1200))
+                .thenReturn(objectMapper.readTree("{\"items\":[{\"num\":1,\"lake_name\":\"Ash River\",\"itg\":30001}]}"));
+
+        mockMvc.perform(get("/api/v1/river/list/browse").param("country", "ca").param("state", "on")
+                        .param("locType", "2").param("letter", "a").param("monitor", "0").param("fish", "1")
+                        .param("page", "1200"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].itg").value(30001));
+    }
+
+    @Test
+    void browseDefaultsAreNoFiltersFirstPage() throws Exception {
+        when(repository.browse("CA", "ON", 1, "$", false, false, 0)).thenReturn(objectMapper.readTree("{\"items\":[]}"));
+
+        mockMvc.perform(get("/api/v1/river/list/browse").param("letter", "$"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+    }
+
+    @Test
+    void badBrowseArgumentsAreA400WithoutTouchingTheDatabase() throws Exception {
+        String[][] bad = {{"country", "CAN"}, {"monitor", "2"}, {"fish", "yes"}, {"page", "-1"}, {"page", "100001"},
+                {"letter", "%"}};
+        for (String[] b : bad) {
+            mockMvc.perform(get("/api/v1/river/list/browse").param(b[0], b[1])).andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(get("/api/v1/river/list/browse/letters").param("fish", "-1")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/river/list/states").param("country", "1")).andExpect(status().isBadRequest());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void browseLettersAndStatesAreReturned() throws Exception {
+        when(repository.browseLetters("US", "NY", 2, true, false))
+                .thenReturn(objectMapper.readTree("{\"letters\":[\"B\",\"K\"]}"));
+        when(repository.states("US")).thenReturn(objectMapper.readTree("{\"states\":[\"AK\",\"NY\"]}"));
+
+        mockMvc.perform(get("/api/v1/river/list/browse/letters").param("country", "US").param("state", "NY")
+                        .param("locType", "2").param("monitor", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.letters[1]").value("K"));
+        mockMvc.perform(get("/api/v1/river/list/states").param("country", "us"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.states[1]").value("NY"));
+    }
 }

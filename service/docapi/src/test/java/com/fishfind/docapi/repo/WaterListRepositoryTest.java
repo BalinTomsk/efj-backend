@@ -180,6 +180,136 @@ class WaterListRepositoryTest {
         assertThat(mem.lastEdited()).isNull();
     }
 
+    @Test
+    void browseBindsThePagesArgumentOrderAndLowerCasesTheLakeId() throws Exception {
+        PreparedStatement ps = mock(PreparedStatement.class);
+        JdbcTemplate jdbc = jdbcAnswering(JdbcWaterListQueryRepository.BROWSE_SQL,
+                "[{\"num\":1,\"lake_name\":\"Ash River\",\"lake_id\":\"A6C730DF-2892-E811-9104-00155D007B12\",\"itg\":30}]", ps);
+
+        JsonNode doc = new JdbcWaterListQueryRepository(jdbc, om).browse("CA", "ON", 2, "A", true, false, 3);
+
+        assertThat(doc.at("/items/0/lake_name").asText()).isEqualTo("Ash River");
+        assertThat(doc.at("/items/0/lake_id").asText()).isEqualTo("a6c730df-2892-e811-9104-00155d007b12");
+        assertThat(doc.at("/items/0/itg").asInt()).isEqualTo(30);
+        // fn_river_list(@state, @country, @river, @section, @monitor, @fish, @page)
+        verify(ps).setString(1, "ON");
+        verify(ps).setString(2, "CA");
+        verify(ps).setInt(3, 2);
+        verify(ps).setNString(4, "A");
+        verify(ps).setBoolean(5, true);
+        verify(ps).setBoolean(6, false);
+        verify(ps).setInt(7, 3);
+    }
+
+    @Test
+    void browseWithNoRowIsAnEmptyList() throws Exception {
+        JdbcTemplate jdbc = jdbcAnswering(JdbcWaterListQueryRepository.BROWSE_SQL, null, mock(PreparedStatement.class));
+        JsonNode doc = new JdbcWaterListQueryRepository(jdbc, om).browse("US", "NY", 2, "$", false, true, 0);
+        assertThat(doc.get("items").isArray()).isTrue();
+        assertThat(doc.get("items").isEmpty()).isTrue();
+    }
+
+    @Test
+    void browseLettersAndStatesAreFlattenedToStrings() throws Exception {
+        PreparedStatement ps = mock(PreparedStatement.class);
+        JdbcTemplate jdbc = jdbcAnswering(JdbcWaterListQueryRepository.BROWSE_LETTERS_SQL,
+                "[{\"symbol\":\"1\"},{\"symbol\":\"A\"},{\"symbol\":\" \"}]", ps);
+        JsonNode letters = new JdbcWaterListQueryRepository(jdbc, om).browseLetters("CA", "ON", 2, false, true);
+        assertThat(letters.get("letters").toString()).isEqualTo("[\"1\",\"A\"]");
+        verify(ps).setString(1, "ON");
+        verify(ps).setString(2, "CA");
+        verify(ps).setInt(3, 2);
+        verify(ps).setBoolean(4, false);
+        verify(ps).setBoolean(5, true);
+
+        PreparedStatement ps2 = mock(PreparedStatement.class);
+        JdbcTemplate jdbc2 = jdbcAnswering(JdbcWaterListQueryRepository.STATES_SQL,
+                "[{\"Value\":\"QC\"},{\"Value\":\"ON\"}]", ps2);
+        JsonNode states = new JdbcWaterListQueryRepository(jdbc2, om).states("CA");
+        // the order SQL Server returned, as the page showed it
+        assertThat(states.get("states").toString()).isEqualTo("[\"QC\",\"ON\"]");
+        verify(ps2).setString(1, "CA");
+    }
+
+    @Test
+    void browseCacheKeepsEveryFilterApart() {
+        AtomicInteger calls = new AtomicInteger();
+        WaterListQueryRepository delegate = new InMemoryWaterListQueryRepository(om) {
+            @Override
+            public JsonNode browse(String country, String state, int locType, String letter, boolean monitor,
+                                   boolean fish, int page) {
+                calls.incrementAndGet();
+                return super.browse(country, state, locType, letter, monitor, fish, page);
+            }
+
+            @Override
+            public JsonNode browseLetters(String country, String state, int locType, boolean monitor, boolean fish) {
+                calls.incrementAndGet();
+                return super.browseLetters(country, state, locType, monitor, fish);
+            }
+
+            @Override
+            public JsonNode states(String country) {
+                calls.incrementAndGet();
+                return super.states(country);
+            }
+        };
+        CachingWaterListQueryRepository cache = new CachingWaterListQueryRepository(delegate);
+
+        cache.browse("CA", "ON", 2, "A", false, false, 0);
+        cache.browse("CA", "ON", 2, "A", false, false, 0);
+        cache.browse("CA", "ON", 2, "A", false, true, 0);
+        cache.browse("CA", "ON", 2, "A", true, false, 0);
+        cache.browse("CA", "ON", 2, "A", false, false, 1);
+        assertThat(calls.get()).isEqualTo(4);
+
+        cache.browseLetters("CA", "ON", 2, false, false);
+        cache.browseLetters("CA", "ON", 2, false, false);
+        cache.browseLetters("CA", "ON", 2, false, true);
+        cache.states("CA");
+        cache.states("CA");
+        cache.states("US");
+        assertThat(calls.get()).isEqualTo(8);
+    }
+
+    @Test
+    void browseWarmupLoadsStatesBarAndPageZeroForTheDefaultState() {
+        java.util.List<String> loads = new java.util.ArrayList<>();
+        WaterListQueryRepository delegate = new InMemoryWaterListQueryRepository(om) {
+            @Override
+            public JsonNode states(String country) {
+                loads.add("states" + country);
+                com.fasterxml.jackson.databind.node.ObjectNode doc = om.createObjectNode();
+                if (country.equals("US")) {
+                    doc.putArray("states").add("AK").add("NY");
+                } else {
+                    doc.putArray("states").add("QC").add("ON");
+                }
+                return doc;
+            }
+
+            @Override
+            public JsonNode browseLetters(String country, String state, int locType, boolean monitor, boolean fish) {
+                loads.add("bar" + country + state + locType + monitor + fish);
+                return super.browseLetters(country, state, locType, monitor, fish);
+            }
+
+            @Override
+            public JsonNode browse(String country, String state, int locType, String letter, boolean monitor,
+                                   boolean fish, int page) {
+                loads.add("page" + country + state + locType + letter + page);
+                return super.browse(country, state, locType, letter, monitor, fish, page);
+            }
+        };
+
+        int ok = WaterListWarmup.warmBrowse(new CachingWaterListQueryRepository(delegate));
+
+        // CA opens on ON whatever the list order; US on the first state listed
+        assertThat(loads).containsExactly("statesCA", "barCAON2falsefalse", "pageCAON2A0",
+                "statesUS", "barUSAK2falsefalse", "pageUSAK2A0");
+        assertThat(ok).isEqualTo(6);
+    }
+
     private static Clock clock(AtomicLong now) {
         return new Clock() {
             @Override public ZoneId getZone() { return ZoneOffset.UTC; }

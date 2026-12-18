@@ -554,6 +554,23 @@ isFish, isWell, source_lat, source_lon, mouth_lat, mouth_lon, country, state, CG
 **Deploy order:** the five envfish-db functions on docapi's database first, confirmed from a fresh connection (a
 missing object opens the shared `sqlBreaker` for every SQL endpoint), then docapi 1.58.0, then the frontend page.
 
+
+#### River browse list — `/river/list/browse`, `/browse/letters`, `/states` (1.60.0)
+
+The same controller, repository and cache serve the website's public `Resources/RscRiverList.aspx`, so that page reads
+nothing from SQL Server either. **No database change:** `JdbcWaterListQueryRepository` runs the very table-valued
+functions the page queried itself (`dbo.fn_river_list`, `dbo.fn_river_sym`, `dbo.fn_resource_state`, argument order
+unchanged) wrapped in `FOR JSON` in its own SQL. Cached with no expiry like the rest of the list (LRU: 4,000 grid
+pages, 2,000 letter bars, 50 state lists). `WaterListWarmup.warmBrowse` loads at startup, after the water list: the CA
+and US state lists and, for CA/ON and US/(first state listed), rivers (`locType` 2) with no filters, the A-Z bar and
+page 0 of "A". Note: an admin's edit (the `reviewed` mark, the fish flags) shows on this list after docapi restarts.
+
+| Endpoint | SQL | Notes |
+|----------|-----|-------|
+| `GET /river/list/browse?country=&state=&locType=&letter=&monitor=&fish=&page=` | `SELECT (SELECT … FROM dbo.fn_river_list(?, ?, ?, ?, ?, ?, ?) ORDER BY num FOR JSON PATH, INCLUDE_NULL_VALUES)` | One 25-row page: `{items:[…]}`, `[]` past the last row. Items: `num, lake_name, alt_name, description, source_name, mouth_name, lake_id` (lower case, as the page showed it), `isFish, isWell, noFish, source_lat, source_lon, country, state, guidloc, reviewed, itg` (`itg` = total rows, for the pager). `monitor`/`fish` 0 or 1 (default 0), `page` 0..100000 (default 0); the other arguments as `/river/list` |
+| `GET /river/list/browse/letters?country=&state=&locType=&monitor=&fish=` | `SELECT (SELECT DISTINCT symbol FROM dbo.fn_river_sym(?, ?, ?, N'$', ?, ?) WHERE symbol IS NOT NULL ORDER BY symbol FOR JSON PATH)` | The A-Z bar: `{letters:[…]}`, digits included (the page folds them into `#`) |
+| `GET /river/list/states?country=` | `SELECT (SELECT Value FROM dbo.fn_resource_state(?) FOR JSON PATH)` | The state drop-down: `{states:[…]}`, in the order SQL Server returns them (the page never sorted) |
+
 ### IP ban check — `/api/v1/ip-block` (1.59.0)
 
 `IpBlockController` + `IpBlockRepository` (`InMemoryIpBlockRepository` default: never blocked / `JdbcIpBlockRepository`
