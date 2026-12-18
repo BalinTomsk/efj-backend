@@ -273,7 +273,7 @@ class WaterListRepositoryTest {
     }
 
     @Test
-    void browseWarmupLoadsStatesBarAndPageZeroForTheDefaultState() {
+    void browseWarmupLoadsEveryMenuTileOpeningPageForTheDefaultState() {
         java.util.List<String> loads = new java.util.ArrayList<>();
         WaterListQueryRepository delegate = new InMemoryWaterListQueryRepository(om) {
             @Override
@@ -304,10 +304,18 @@ class WaterListRepositoryTest {
 
         int ok = WaterListWarmup.warmBrowse(new CachingWaterListQueryRepository(delegate));
 
-        // CA opens on ON whatever the list order; US on the first state listed
-        assertThat(loads).containsExactly("statesCA", "barCAON2falsefalse", "pageCAON2A0",
-                "statesUS", "barUSAK2falsefalse", "pageUSAK2A0");
-        assertThat(ok).isEqualTo(6);
+        // CA opens on ON whatever the list order; US on the first state listed. Each menu tile (lakes, rivers,
+        // creeks, canals, reservoirs) opens on "All" (letter $), page 0 - the page sends exactly that first.
+        java.util.List<String> expected = new java.util.ArrayList<>();
+        for (String[] cs : new String[][] {{"CA", "ON"}, {"US", "AK"}}) {
+            expected.add("states" + cs[0]);
+            for (int t : new int[] {1, 2, 64, 128, 8192}) {
+                expected.add("bar" + cs[0] + cs[1] + t + "falsefalse");
+                expected.add("page" + cs[0] + cs[1] + t + "$0");
+            }
+        }
+        assertThat(loads).containsExactlyElementsOf(expected);
+        assertThat(ok).isEqualTo(22);
     }
 
     private static Clock clock(AtomicLong now) {

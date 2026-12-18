@@ -2,6 +2,13 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-18: **1.62.0 — the river-browse warm-up loads what RscRiverList actually opens on.** 1.60.0 warmed CA/ON and
+  the first US state for rivers only, and on letter "A"; the page opens on "All" (letter `$`), page 0, for each of the
+  site menu's five tiles (lakes 1, rivers 2, creeks 64, canals 128, reservoirs 8192). A cold `fn_river_list` for "All"
+  takes 7-15 s on prod: on 2026-12-18 the Creeks tile after a docapi restart took 15.5 s and the page (12 s timeout)
+  showed an empty grid and an error alert. `WaterListWarmup.warmBrowse` now loads the A-Z bar and page 0 of "All" for
+  all five (22 documents). Test: `WaterListRepositoryTest` warm-up case updated. No API or database change.
+
 - 2026-12-18: **1.61.0 — `GET /api/v1/home`, for the website's home page.** `Default.aspx` read four things from SQL
   Server itself on every view; this one call answers them so the page reads only docapi: `?lakes=&fish=` (comma-separated
   GUIDs, at most 10 / 20, order kept, duplicates once, unknown ones left out) →

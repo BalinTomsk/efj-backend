@@ -74,9 +74,16 @@ public final class WaterListWarmup {
     }
 
     /**
-     * 1.60.0: the first view of {@code Resources/RscRiverList.aspx} for CA and US: the state list, then for its default
-     * state (ON for CA, the first listed for US, as the page picks it) rivers ({@code locType} 2) without the monitor and
-     * fish filters: the A-Z bar and page 0 of "A". Same one-at-a-time rules as {@link #warm}.
+     * The site menu's water-body tiles (lakes, rivers, creeks, canals, reservoirs). Each opens RscRiverList on
+     * "All" (letter $), page 0; a cold fn_river_list for "All" takes 7-15 s on prod, longer than the page waits.
+     */
+    static final int[] MENU_LOC_TYPES = {1, 2, 64, 128, 8192};
+
+    /**
+     * The first view of {@code Resources/RscRiverList.aspx} for CA and US: the state list, then for its default state
+     * (ON for CA, the first listed for US, as the page picks it) and each of {@link #MENU_LOC_TYPES}, without the
+     * monitor and fish filters: the A-Z bar and page 0 of "All". 1.60.0 warmed only rivers and letter "A", which the
+     * page never opens on (1.62.0). Same one-at-a-time rules as {@link #warm}.
      *
      * @return how many documents were loaded without an error
      */
@@ -96,13 +103,15 @@ public final class WaterListWarmup {
             if (state == null) {
                 continue;
             }
-            try {
-                cache.browseLetters(country, state, 2, false, false);
-                ok++;
-                cache.browse(country, state, 2, "A", false, false, 0);
-                ok++;
-            } catch (RuntimeException e) {
-                log.warn("river-browse warm-up: {}/{} failed: {}", country, state, e.toString());
+            for (int locType : MENU_LOC_TYPES) {
+                try {
+                    cache.browseLetters(country, state, locType, false, false);
+                    ok++;
+                    cache.browse(country, state, locType, "$", false, false, 0);
+                    ok++;
+                } catch (RuntimeException e) {
+                    log.warn("river-browse warm-up: {}/{}/{} failed: {}", country, state, locType, e.toString());
+                }
             }
         }
         log.info("river-browse warm-up: {} documents loaded", ok);
