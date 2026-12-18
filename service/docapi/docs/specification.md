@@ -562,8 +562,9 @@ nothing from SQL Server either. **No database change:** `JdbcWaterListQueryRepos
 functions the page queried itself (`dbo.fn_river_list`, `dbo.fn_river_sym`, `dbo.fn_resource_state`, argument order
 unchanged) wrapped in `FOR JSON` in its own SQL. Cached with no expiry like the rest of the list (LRU: 4,000 grid
 pages, 2,000 letter bars, 50 state lists). `WaterListWarmup.warmBrowse` loads at startup, after the water list: the CA
-and US state lists and, for CA/ON and US/(first state listed), rivers (`locType` 2) with no filters, the A-Z bar and
-page 0 of "A". Note: an admin's edit (the `reviewed` mark, the fish flags) shows on this list after docapi restarts.
+and US state lists and, for CA/ON and US/(first state listed), each site-menu tile (`locType` 1, 2, 64, 128, 8192)
+with no filters: the A-Z bar and page 0 of "All" (letter `$`), which is what the page opens on (1.62.0; 1.60.0 warmed
+rivers on "A" only, and a cold "All" grid takes 7-15 s). Note: an admin's edit (the `reviewed` mark, the fish flags) shows on this list after docapi restarts.
 
 | Endpoint | SQL | Notes |
 |----------|-----|-------|
