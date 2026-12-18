@@ -2,6 +2,17 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-18: **1.61.0 — `GET /api/v1/home`, for the website's home page.** `Default.aspx` read four things from SQL
+  Server itself on every view; this one call answers them so the page reads only docapi: `?lakes=&fish=` (comma-separated
+  GUIDs, at most 10 / 20, order kept, duplicates once, unknown ones left out) →
+  `{lakes:[{lake_id,lake_name}], fish:[{fish_id,fish_name,fish_latin,fish_description,fish_image_id,fish_image_gender,
+  fish_image_juvenile}], latestCatch:{…}|null}`. Behind it the page's own queries: `dbo.SearchLakeList` (top-ranked
+  name), `dbo.fn_edit_fish_general`, `dbo.fn_default_latest_catch_json()`; `latestCatch.catch_memo_photo_pic` carries
+  the card's picture (base64; `dbo.fn_catch_memo_photo_handler` when the memo has a photo id), so the website can serve
+  that image without SQL too. Every answer, a miss included, is held 5 minutes (`CachingHomeRepository`, LRU 2,000; a
+  failure is not stored). Bad GUIDs or too many: 400, no read. Tests: `HomeControllerTest` (3), `HomeRepositoryTest`
+  (5). No database change.
+
 - 2026-12-18: **1.60.0 — the browse list of `Resources/RscRiverList.aspx`, cached.** Three more `WaterListController`
   endpoints so that public page reads nothing from SQL Server: `GET /api/v1/river/list/browse` (one 25-row page with
   the page's `monitor`/`fish` filters and its columns, `itg` = total rows), `/river/list/browse/letters` (the A-Z bar)

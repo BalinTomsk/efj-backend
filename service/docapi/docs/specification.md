@@ -584,6 +584,25 @@ SQL check. An empty `ip` is never blocked and reads nothing; anything but an IPv
 holds each answer 5 minutes, so a newly banned address is refused on these pages within about 10 minutes. No database
 change (the two functions are in envfish-db `script02_Funct.sql`).
 
+### Home page — `/api/v1/home` (1.61.0)
+
+`HomeController` + `HomeRepository` (`InMemoryHomeRepository` default: nothing / `JdbcHomeRepository` jdbc, behind
+`CachingHomeRepository`): what the website's `Default.aspx` read from SQL Server itself, so the page reads only docapi
+(`DocApiOnlyPages`). The page takes its leads from `/news/featured` and `/news/more` and asks here for the names behind
+the guids they carry. `GET /api/v1/home?lakes=&fish=` → `{lakes:[{lake_id, lake_name}], fish:[{fish_id, fish_name,
+fish_latin, fish_description, fish_image_id, fish_image_gender, fish_image_juvenile}], latestCatch}`.
+
+| Part | SQL | Notes |
+|---|---|---|
+| `lakes` | `SELECT TOP 1 lake_name FROM dbo.SearchLakeList(?) ORDER BY irank ASC` | one per GUID, as the page's `LookupLakeName` |
+| `fish` | `SELECT fish_name, … FROM dbo.fn_edit_fish_general(?)` | the hover card; the page trims the description to 180 characters |
+| `latestCatch` | `SELECT dbo.fn_default_latest_catch_json()`, then `SELECT dbo.fn_catch_memo_photo_handler(?, ?)` when the memo has a photo id | the function's fields as they are; `catch_memo_photo_pic` = the card's picture, base64; `null` when there is no catch |
+
+GUIDs: comma-separated, braces allowed, at most 10 lakes and 20 fish, order kept, duplicates once, unknown ones left
+out; anything else is 400 before any SQL. Every answer, a miss included, is held **5 minutes** (LRU 2,000 per part;
+a failure is not stored), so the home page costs SQL Server one read per lake, species and catch card per 5 minutes.
+Not role-gated: it shows what the public home page shows. No database change.
+
 ### MCP — moved out to mcp-env (1.43.0)
 
 docapi served a Model Context Protocol endpoint, `POST /api/v1/mcp`, from 1.20.0 to 1.42.0 (`McpController`,

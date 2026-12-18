@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.59.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;17 (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body; 1.58.0: the cached water list of <code>Editor/WindshieldListCA.aspx</code>). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.61.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;18 (1.61.0: <code>/home</code> for the website&rsquo;s home page) (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body; 1.58.0: the cached water list of <code>Editor/WindshieldListCA.aspx</code>). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -2367,6 +2367,14 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       <span class="tag">IpBlockController · /api/v1/ip-block</span>
     </div>
     <p class="prose" style="margin-bottom:22px;"><strong>NEW 2026&#8209;12&#8209;18, docapi 1.59.0.</strong> The website&rsquo;s per-request ban check for pages that read only docapi (<code>Editor/WindshieldListCA.aspx</code>), so they open no SQL Server connection. <code>GET /api/v1/ip-block?ip=&amp;cloud=</code> &rarr; <code>{"blocked":true|false}</code>: <code>cloud=true</code> (default) <code>dbo.IsIpBlocked</code> (banned or cloud-provider address), <code>cloud=false</code> <code>dbo.IsIpBanned</code> (banned only). Held 5 minutes per address (<code>CachingIpBlockRepository</code>); a failure is not stored (500, which the website treats as not blocked, as it did a failed SQL check). Empty <code>ip</code>: not blocked, no read; not an IPv4/IPv6 address: 400.</p>
+  </section>
+
+  <section class="block" id="home">
+    <div class="block-head">
+      <h2 class="display">Home page</h2>
+      <span class="tag">HomeController · /api/v1/home</span>
+    </div>
+    <p class="prose" style="margin-bottom:22px;"><strong>NEW 2026&#8209;12&#8209;18, docapi 1.61.0.</strong> What the website&rsquo;s <code>Default.aspx</code> read from SQL Server itself, so the page reads only docapi. <code>GET /api/v1/home?lakes=&amp;fish=</code> (comma-separated GUIDs, at most 10 / 20; order kept, duplicates once, unknown ones left out) &rarr; <code>{"lakes":[{"lake_id","lake_name"}], "fish":[{"fish_id","fish_name","fish_latin","fish_description","fish_image_id","fish_image_gender","fish_image_juvenile"}], "latestCatch":{&hellip;}|null}</code>. Behind it: <code>dbo.SearchLakeList</code> (top-ranked name), <code>dbo.fn_edit_fish_general</code>, <code>dbo.fn_default_latest_catch_json()</code>; <code>latestCatch.catch_memo_photo_pic</code> is the card&rsquo;s picture, base64 (<code>dbo.fn_catch_memo_photo_handler</code> when the memo has a photo id). Each answer, a miss included, is held 5 minutes (<code>CachingHomeRepository</code>); a failure is not stored. Bad or too many GUIDs: 400, no read.</p>
   </section>
 
   <section class="block" id="access">
