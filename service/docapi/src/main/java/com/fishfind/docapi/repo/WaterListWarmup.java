@@ -72,4 +72,40 @@ public final class WaterListWarmup {
                 System.currentTimeMillis() - start);
         return ok;
     }
+
+    /**
+     * 1.60.0: the first view of {@code Resources/RscRiverList.aspx} for CA and US: the state list, then for its default
+     * state (ON for CA, the first listed for US, as the page picks it) rivers ({@code locType} 2) without the monitor and
+     * fish filters: the A-Z bar and page 0 of "A". Same one-at-a-time rules as {@link #warm}.
+     *
+     * @return how many documents were loaded without an error
+     */
+    public static int warmBrowse(WaterListQueryRepository cache) {
+        int ok = 0;
+        for (String country : List.of("CA", "US")) {
+            String state = "CA".equals(country) ? "ON" : null;
+            try {
+                JsonNode states = cache.states(country);
+                ok++;
+                if (state == null && states != null && states.path("states").size() > 0) {
+                    state = states.path("states").get(0).asText();
+                }
+            } catch (RuntimeException e) {
+                log.warn("river-browse warm-up: states {} failed: {}", country, e.toString());
+            }
+            if (state == null) {
+                continue;
+            }
+            try {
+                cache.browseLetters(country, state, 2, false, false);
+                ok++;
+                cache.browse(country, state, 2, "A", false, false, 0);
+                ok++;
+            } catch (RuntimeException e) {
+                log.warn("river-browse warm-up: {}/{} failed: {}", country, state, e.toString());
+            }
+        }
+        log.info("river-browse warm-up: {} documents loaded", ok);
+        return ok;
+    }
 }

@@ -39,4 +39,28 @@ public interface WaterListQueryRepository {
      * @return {@code {"lake_id":"..."}}, or {@code null} when there is no water body
      */
     JsonNode lastEdited();
+
+    /**
+     * 1.60.0, the grid of the website's {@code Resources/RscRiverList.aspx}: one 25-row page of
+     * {@code dbo.fn_river_list(state, country, locType, letter, monitor, fish, page)} with the columns that page shows.
+     *
+     * @return {@code {"items":[...]}}, empty past the last row; every item carries {@code itg}, the total row count
+     */
+    JsonNode browse(String country, String state, int locType, String letter, boolean monitor, boolean fish, int page);
+
+    /**
+     * 1.60.0, the A-Z bar of {@code Resources/RscRiverList.aspx}: the distinct non-null symbols of
+     * {@code dbo.fn_river_sym(state, country, locType, '$', monitor, fish)}, sorted.
+     *
+     * @return {@code {"letters":["A","B",...]}}
+     */
+    JsonNode browseLetters(String country, String state, int locType, boolean monitor, boolean fish);
+
+    /**
+     * 1.60.0, the state drop-down of {@code Resources/RscRiverList.aspx}: {@code dbo.fn_resource_state(country)} in the
+     * order SQL Server returns it (the page never sorted it).
+     *
+     * @return {@code {"states":["ON","QC",...]}}
+     */
+    JsonNode states(String country);
 }

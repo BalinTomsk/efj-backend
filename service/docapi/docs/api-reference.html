@@ -2326,6 +2326,39 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       </div>
       <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_lake_last_edited_json</code>: <code>{"lakeId": "&hellip;"}</code> (lower case; <code>null</code> when there is none). Held 1 minute.</p></div>
     </div>
+
+    <p class="prose" style="margin:22px 0 14px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;18, docapi 1.60.0.</strong> The browse list of the website&rsquo;s public <code>Resources/RscRiverList.aspx</code> (state drop-down, A&ndash;Z bar, grid with the monitor and fish filters), served the same way: cached with no expiry, no database change (the page&rsquo;s own <code>fn_river_list</code> / <code>fn_river_sym</code> / <code>fn_resource_state</code>, wrapped in <code>FOR JSON</code>).</p>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/browse<span class="param">?country=&amp;state=&amp;locType=&amp;letter=&amp;monitor=&amp;fish=&amp;page=</span></span></div>
+        <span class="specimen-label">one 25-row browse page &mdash; 1.60.0</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 10px;"><code>dbo.fn_river_list(state, country, locType, letter, monitor, fish, page)</code>, ordered by <code>num</code>. <code>monitor</code> and <code>fish</code> 0 or 1 (default 0), <code>page</code> 0&ndash;100000 (default 0); the other arguments as above. <code>itg</code> is the total row count; <code>lake_id</code> is lower case. Example (the shape; values illustrative):</p>
+        <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button>{"data": {"items": [
+  {"num": 1, "lake_name": "Agutua River", "alt_name": null, "description": "Kenora>Northwest>Kenora, Unorgan",
+   "source_name": "Agutua Lake", "mouth_name": "Wapikiskapika Lake", "lake_id": "…", "isFish": false,
+   "isWell": null, "noFish": true, "source_lat": 52.69, "source_lon": -91.37, "country": "CA", "state": "ON",
+   "guidloc": "Kenora>Northwest>…", "reviewed": true, "itg": 342}]}}</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/browse/letters<span class="param">?country=&amp;state=&amp;locType=&amp;monitor=&amp;fish=</span></span></div>
+        <span class="specimen-label">the browse A&ndash;Z bar &mdash; 1.60.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">The distinct symbols of <code>dbo.fn_river_sym(state, country, locType, '$', monitor, fish)</code>, sorted: <code>{"letters": ["1", "A", &hellip;]}</code>.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/states<span class="param">?country=</span></span></div>
+        <span class="specimen-label">provinces / states with water bodies &mdash; 1.60.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_resource_state(country)</code>: <code>{"states": ["AB", "BC", &hellip;]}</code>, in the order SQL Server returns them.</p></div>
+    </div>
   </section>
 
   <section class="block" id="ipblock">

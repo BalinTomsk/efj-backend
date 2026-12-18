@@ -303,8 +303,10 @@ public class JdbcStoreConfig {
             if (!enabled) {
                 return;
             }
-            Thread t = new Thread(() -> WaterListWarmup.warm(waterListQueryRepository, WaterListWarmup.DEFAULT_VIEWS),
-                    "waterlist-warmup");
+            Thread t = new Thread(() -> {
+                WaterListWarmup.warm(waterListQueryRepository, WaterListWarmup.DEFAULT_VIEWS);
+                WaterListWarmup.warmBrowse(waterListQueryRepository);
+            }, "waterlist-warmup");
             t.setDaemon(true);
             t.start();
         };

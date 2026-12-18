@@ -40,6 +40,24 @@ public class InMemoryWaterListQueryRepository implements WaterListQueryRepositor
         return null;
     }
 
+    @Override
+    public JsonNode browse(String country, String state, int locType, String letter, boolean monitor, boolean fish,
+                           int page) {
+        return items();
+    }
+
+    @Override
+    public JsonNode browseLetters(String country, String state, int locType, boolean monitor, boolean fish) {
+        return letters(country, state, locType);
+    }
+
+    @Override
+    public JsonNode states(String country) {
+        ObjectNode doc = objectMapper.createObjectNode();
+        doc.putArray("states");
+        return doc;
+    }
+
     private JsonNode items() {
         ObjectNode doc = objectMapper.createObjectNode();
         doc.putArray("items");

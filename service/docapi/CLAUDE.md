@@ -289,6 +289,7 @@ com.fishfind.docapi
     │                              #   in a box as GeoJSON for the app map, simplified per zoom (P0-10)
     ├── WaterListController         # 1.58.0: GET /api/v1/river/list[/letters|/search|/near|/latest] -- the website's
     │                              #   Editor/WindshieldListCA.aspx list, cached, so that page reads no SQL Server
+    │                              #   1.60.0: /river/list/browse[/letters] + /river/list/states for Resources/RscRiverList.aspx
     ├── RegulationController        # GET/PATCH /river/regulation/{guid} + /region/regulation/{country}[/{state}]
     │                              #   (LakeRegulation.aspx "regulation dialog" duplicate — water-body + region scopes)
     ├── WaterbodyController … (one @RestController per entity, @RequestMapping base path only)

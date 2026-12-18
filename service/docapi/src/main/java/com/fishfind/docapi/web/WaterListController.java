@@ -26,6 +26,8 @@ import java.util.regex.Pattern;
  *   <li>{@code GET /api/v1/river/list/near?lat=&lon=&radius=} — the "near" box, nearest first:
  *       {@code {"items":[...]}} with {@code dist_km}</li>
  *   <li>{@code GET /api/v1/river/list/latest} — the admin "last lake" link: {@code {"lakeId":"..."|null}}</li>
+ *   <li>1.60.0, {@code Resources/RscRiverList.aspx}: {@code GET /api/v1/river/list/browse?country=&state=&locType=&letter=&monitor=&fish=&page=},
+ *       {@code /river/list/browse/letters?country=&state=&locType=&monitor=&fish=} and {@code /river/list/states?country=}</li>
  * </ul>
  * Every argument is validated before the repository is called (a 400, never a SQL error on the shared
  * {@code sqlBreaker}). An empty list is an answer, never a 404.
@@ -40,6 +42,7 @@ public class WaterListController {
     /** The {@code locType} bitmask's widest value (see envfish-db docs/water-bodies.md). */
     static final int MAX_LOC_TYPE = 0xFFFF;
     static final int MAX_PAGE = 1000;
+    static final int MAX_BROWSE_PAGE = 100000;
     static final int MAX_QUERY = 128;
     static final double DEFAULT_RADIUS_KM = 20;
     static final double MAX_RADIUS_KM = 500;
@@ -122,6 +125,46 @@ public class WaterListController {
             out.put("lakeId", id.asText().toLowerCase(Locale.ROOT));
         }
         return ApiResponse.ok(out);
+    }
+
+    /**
+     * 1.60.0, the grid of {@code Resources/RscRiverList.aspx}: one 25-row page of {@code dbo.fn_river_list} with the
+     * page's monitor and fish filters. Same {@code country}/{@code state}/{@code locType}/{@code letter} rules as
+     * {@link #page}; {@code monitor} and {@code fish} 0 or 1 (default 0); {@code page} 0..{@value #MAX_BROWSE_PAGE}
+     * (the page's pager goes past 1000 for the largest lists).
+     */
+    @GetMapping("/browse")
+    public ApiResponse<JsonNode> browse(@RequestParam(required = false) String country,
+                                        @RequestParam(required = false) String state,
+                                        @RequestParam(required = false) String locType,
+                                        @RequestParam(required = false) String letter,
+                                        @RequestParam(required = false) String monitor,
+                                        @RequestParam(required = false) String fish,
+                                        @RequestParam(required = false) String page) {
+        return ApiResponse.ok(repository.browse(code("country", country, DEFAULT_COUNTRY),
+                code("state", state, DEFAULT_STATE), locType(locType), letter(letter), flag("monitor", monitor),
+                flag("fish", fish), intIn("page", page, 0, 0, MAX_BROWSE_PAGE)));
+    }
+
+    /** 1.60.0, the A-Z bar of {@code Resources/RscRiverList.aspx}: {@code {"letters":[...]}}. */
+    @GetMapping("/browse/letters")
+    public ApiResponse<JsonNode> browseLetters(@RequestParam(required = false) String country,
+                                               @RequestParam(required = false) String state,
+                                               @RequestParam(required = false) String locType,
+                                               @RequestParam(required = false) String monitor,
+                                               @RequestParam(required = false) String fish) {
+        return ApiResponse.ok(repository.browseLetters(code("country", country, DEFAULT_COUNTRY),
+                code("state", state, DEFAULT_STATE), locType(locType), flag("monitor", monitor), flag("fish", fish)));
+    }
+
+    /** 1.60.0, the state drop-down of {@code Resources/RscRiverList.aspx}: {@code {"states":[...]}}. */
+    @GetMapping("/states")
+    public ApiResponse<JsonNode> states(@RequestParam(required = false) String country) {
+        return ApiResponse.ok(repository.states(code("country", country, DEFAULT_COUNTRY)));
+    }
+
+    static boolean flag(String name, String value) {
+        return intIn(name, value, 0, 0, 1) == 1;
     }
 
     static String code(String name, String value, String fallback) {
