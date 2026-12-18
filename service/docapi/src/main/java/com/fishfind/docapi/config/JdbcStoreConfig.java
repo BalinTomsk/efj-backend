@@ -21,6 +21,9 @@ import com.fishfind.docapi.repo.CachingForecastQueryRepository;
 import com.fishfind.docapi.repo.ForecastQueryRepository;
 import com.fishfind.docapi.repo.CachingMapQueryRepository;
 import com.fishfind.docapi.repo.CachingIpBlockRepository;
+import com.fishfind.docapi.repo.CachingHomeRepository;
+import com.fishfind.docapi.repo.HomeRepository;
+import com.fishfind.docapi.repo.JdbcHomeRepository;
 import com.fishfind.docapi.repo.CachingWaterListQueryRepository;
 import com.fishfind.docapi.repo.IpBlockRepository;
 import com.fishfind.docapi.repo.JdbcIpBlockRepository;
@@ -288,6 +291,20 @@ public class JdbcStoreConfig {
     public IpBlockRepository ipBlockRepository(
             @Qualifier("jdbcIpBlockRepository") IpBlockRepository jdbcIpBlockRepository) {
         return new CachingIpBlockRepository(jdbcIpBlockRepository);
+    }
+
+    /** 1.61.0: the home page's names, hover cards and catch card, a bean in its own right for Resilience4j. */
+    @Bean
+    public HomeRepository jdbcHomeRepository(JdbcTemplate jdbc, ObjectMapper objectMapper) {
+        return new JdbcHomeRepository(jdbc, objectMapper);
+    }
+
+    /** What {@code HomeController} injects: 5 minutes per answer in front of {@link #jdbcHomeRepository}. */
+    @Bean
+    @Primary
+    public HomeRepository homeRepository(
+            @Qualifier("jdbcHomeRepository") HomeRepository jdbcHomeRepository) {
+        return new CachingHomeRepository(jdbcHomeRepository);
     }
 
     /**
