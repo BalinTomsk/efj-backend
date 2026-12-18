@@ -2,6 +2,28 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-17: **1.58.2 — water-list warm-up at startup.** The first US/NY page read SQL Server for ~17 s after a
+  restart (cproxy times out at 10 s). `WaterListWarmup` now runs once docapi is ready, on one daemon thread, one query at
+  a time: for CA/ON and US/NY lakes (the page's default views) it loads the A-Z bar, page 1 of "A" and page 1 of every
+  other letter in the bar into the no-expiry cache. A failure is logged (WARN) and skipped. Off with
+  `docapi.waterlist.warmup=false`. Tests: `WaterListRepositoryTest`. No database change.
+
+- 2026-12-17: **1.58.1 — the water list never expires.** The list is stable: `CachingWaterListQueryRepository` keeps
+  every loaded document until docapi restarts (was 10 minutes), so switching between CA and US, states, types or letters
+  never reads SQL Server again for a key already seen; LRU bounds only (grid pages 1,000 -> 2,000, ~25 MB full). The
+  admin last-edited link stays at 1 minute. `TtlLru.NO_EXPIRY` (no overflow on `now + ttl`). Tests:
+  `WaterListRepositoryTest` (the cache test now checks a year later). No database change.
+
+- 2026-12-17: **1.58.0 (deployed 2026-12-17) — the water list of `Editor/WindshieldListCA.aspx`, cached.** New
+  `WaterListController`: `GET /api/v1/river/list` (one 25-row grid page), `/river/list/letters` (the A-Z bar),
+  `/river/list/search?q=`, `/river/list/near?lat=&lon=&radius=` and `/river/list/latest` (admin "last lake" link), so
+  that page reads nothing from SQL Server. `CachingWaterListQueryRepository` holds every document 10 minutes (the
+  last-edited link 1 minute) and reads SQL Server only on a cold entry. Backed by the new envfish-db
+  `fn_water_list_letters_json`, `fn_water_list_json`, `fn_water_list_search_json`, `fn_water_list_near_json` and
+  `fn_lake_last_edited_json` (wrappers of `fn_river_sym`, `fn_river_list`, `SearchLakeList`, the page's own
+  `vw_lake` query, and `lake.stamp`), which **must be applied before this version is deployed**. No cproxy change (a
+  plain GET under `/api/`). Tests: `WaterListControllerTest` (8), `WaterListRepositoryTest` (6).
+
 - 2026-12-08: **1.57.0 (not deployed) — comments on a water body.** New `RiverCommentController`:
   `GET /api/v1/river/comments/{guid}?limit=`, `POST /api/v1/river/comments/{guid}` (`{text}`) and
   `POST /api/v1/river/comments/{guid}/{commentId}/delete`, signed-in only, for the envfish-droid water-body page

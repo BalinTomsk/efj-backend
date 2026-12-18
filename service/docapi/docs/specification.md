@@ -526,6 +526,34 @@ cached (`Cache-Control: no-store`); the GUIDs are validated before any SQL.
 `sp_lake_comment_delete`, and `sp_MergeLakes` with its new line) on the database first, confirmed from a fresh
 connection: a missing object opens the shared `sqlBreaker` for every SQL endpoint.
 
+### Water list — `/api/v1/river/list` (1.58.0)
+
+`WaterListController` + `WaterListQueryRepository` (`InMemoryWaterListQueryRepository` default /
+`JdbcWaterListQueryRepository` jdbc, behind `CachingWaterListQueryRepository`): the water list of the website's
+`Editor/WindshieldListCA.aspx`, so that page reads **nothing** from SQL Server — it calls these through cproxy (a plain
+`GET /api/…`, no cproxy change) and docapi answers from memory. **The list is stable, so documents never expire**
+(1.58.1; 1.58.0 held them 10 minutes): once a key is loaded, switching between CA and US, states, types or letters is
+served from memory until docapi restarts (`TtlLru` LRU bounds only: 2,000 grid pages, 500 letter bars, 200 searches,
+200 near boxes). The last-edited link alone is held **1 minute**. SQL Server is read only for a key never seen, and a
+`null` is never stored. Since 1.58.2 `WaterListWarmup` fills the cache at startup (one background thread, one query at
+a time) for CA/ON and US/NY lakes: the A-Z bar and page 1 of every letter, so the first visitor after a restart is
+not kept waiting (`docapi.waterlist.warmup=false` turns it off). Every argument is validated before the repository is called
+(400 `invalid_document`, never a SQL error on the shared `sqlBreaker`); an empty list is an answer, never a 404. Each
+function wraps the object the page used to query (envfish-db `script02_Funct.sql`, `unit_test@WaterList.sql`, 6 tests),
+so the rows are unchanged. Items carry the SQL names: `num, lake_name, alt_name, source_name, mouth_name, lake_id,
+isFish, isWell, source_lat, source_lon, mouth_lat, mouth_lon, country, state, CGNDB, CGNDM, source_loc, mouth_loc`.
+
+| Endpoint | SQL | Notes |
+|----------|-----|-------|
+| `GET /river/list?country=&state=&locType=&letter=&page=` | `SELECT dbo.fn_water_list_json(?, ?, ?, ?, ?)` | One 25-row page of `dbo.fn_river_list(state, country, locType, letter, 0, 0, page)` — unfished, unmonitored water bodies of one type in a state: `{items:[…]}`, `[]` past the last row. `country`/`state` two letters (default CA/ON, upper-cased), `locType` 1..65535 (default 1), `page` 0..1000 (default 0). `letter`: only its first character counts, as in the function's `nchar(1)` (so the page's "All" means "A"); a letter, digit, `#` or `$` (every letter); missing = only the digit rows. The page asks for `page=1` (rows 26–50), as it always did |
+| `GET /river/list/letters?country=&state=&locType=` | `SELECT dbo.fn_water_list_letters_json(?, ?, ?)` | The A-Z bar: `{letters:["A","B",…]}`, the distinct `dbo.lake.symbol` values of `dbo.fn_river_sym(state, country, locType, '$', 0, 0)`, sorted. Same argument rules |
+| `GET /river/list/search?q=` | `SELECT dbo.fn_water_list_search_json(?)` | The search box: `dbo.SearchLakeList(q)` (name / alt / French name, GUID or secondary id, CGNDB / CGNDM / state id), best rank first, `num` by name/country/state/position. `q` trimmed, 1–128 characters (else 400). The cache key is the lower-cased term (the match is case-insensitive and nothing echoes it). Not the same as `/river/search`, which matches each criterion separately |
+| `GET /river/list/near?lat=&lon=&radius=` | `SELECT dbo.fn_water_list_near_json(?, ?, ?)` | Water bodies whose source (else mouth) point is within `radius` km, nearest first, items with `dist_km` (haversine). `lat` −90..90 and `lon` −180..180 required, rounded to 1e-5°; `radius` > 0 and ≤ 500, default 20. Was an inline `dbo.vw_lake` query in the page |
+| `GET /river/list/latest` | `SELECT dbo.fn_lake_last_edited_json()` | The admin "last lake" link: `{lakeId}` (lower case; `null` when there is no water body). Held 1 minute |
+
+**Deploy order:** the five envfish-db functions on docapi's database first, confirmed from a fresh connection (a
+missing object opens the shared `sqlBreaker` for every SQL endpoint), then docapi 1.58.0, then the frontend page.
+
 ### MCP — moved out to mcp-env (1.43.0)
 
 docapi served a Model Context Protocol endpoint, `POST /api/v1/mcp`, from 1.20.0 to 1.42.0 (`McpController`,
@@ -1463,6 +1491,7 @@ build artifacts. Never bake a real `.env` into the image.
 
 `mvn test` runs 395 tests (1.31.0), none requiring a database:
 
+- `WaterListControllerTest` (8, 1.58.0) — `@WebMvcTest`: the grid page's arguments normalized (upper-cased codes, first letter of "All" = `A`) and defaulted (CA/ON/1/digits only/page 0), letters, search trimmed, near rounded with the default radius, `latest` lower-cased or null; every bad argument a 400 with the repository never called. `WaterListRepositoryTest` (6, 1.58.0) — each statement's parameters bound in order (`setNString` for the letter and the term), a NULL result is null, the cache keeping keys apart and never expiring (CA/US switches served from memory a year later; search keyed case-insensitively), the last-edited link held 1 minute with a miss never stored, the in-memory backing empty.
 - `ForecastControllerTest` (10, 1.31.0) — `@WebMvcTest`: normalized arguments reach the repository (GUID, rounded lat/lon, caps, upper-cased country, garbage ⇒ defaults), `Cache-Control: max-age=300, private`, 404 on a null document, every 400 with the repository never called.
 - `ForecastRepositoryTest` (6, 1.31.0) — each statement's parameters bound in order (a NULL country as `Types.CHAR`), `plot` nesting its three columns and returning null without a week; the cache serving repeats, keying by day, never storing a miss, expiring after the TTL, and staying bounded.
 

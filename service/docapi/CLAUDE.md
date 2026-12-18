@@ -226,6 +226,10 @@ com.fishfind.docapi
 │   │                              #   tributaries(lakeId, limit) (1.22.0) + barriers(lakeId) (1.24.0) + weather(lakeId) (1.35.0)
 │   │                              #   + mapPoints (1.38.0) + catches(lakeId, viewer, admin, limit) (1.53.0, /river/catches)
 │   ├── RiverSearchCriteria        # record: the 11 normalized search arguments + SORTS (1.26.0)
+│   ├── WaterListQueryRepository   # 1.58.0: Editor/WindshieldListCA.aspx's list -- letters/page/search/near/lastEdited
+│   ├── JdbcWaterListQueryRepository / InMemoryWaterListQueryRepository (dbo.fn_water_list_*_json, fn_lake_last_edited_json)
+│   ├── CachingWaterListQueryRepository # @Primary in jdbc: no expiry (1.58.1; LRU bounds only), last-edited 1 min, misses not stored
+│   ├── WaterListWarmup                 # 1.58.2: on ApplicationReadyEvent fills CA/ON + US/NY lake lists, one thread (docapi.waterlist.warmup)
 │   ├── ForecastQueryRepository    # interface: stations / plot / reasoning (1.31.0, /api/v1/forecast)
 │   ├── InMemoryForecastQueryRepository / HttpForecastQueryRepository (env_service, 1.45.0; the JDBC one
 │   │                              #   was removed in 1.45.1)
@@ -282,6 +286,8 @@ com.fishfind.docapi
     │                              #   water body is near the point, nearest first (app Local news, P1-09)
     ├── MapController               # GET /api/v1/map/shapes?bbox=&zoom=&limit= (1.33.0): Lake_Shape outlines/lines
     │                              #   in a box as GeoJSON for the app map, simplified per zoom (P0-10)
+    ├── WaterListController         # 1.58.0: GET /api/v1/river/list[/letters|/search|/near|/latest] -- the website's
+    │                              #   Editor/WindshieldListCA.aspx list, cached, so that page reads no SQL Server
     ├── RegulationController        # GET/PATCH /river/regulation/{guid} + /region/regulation/{country}[/{state}]
     │                              #   (LakeRegulation.aspx "regulation dialog" duplicate — water-body + region scopes)
     ├── WaterbodyController … (one @RestController per entity, @RequestMapping base path only)

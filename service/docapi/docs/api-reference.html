@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.57.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.58.2</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;17 (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body; 1.58.0: the cached water list of <code>Editor/WindshieldListCA.aspx</code>). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -387,6 +387,7 @@
     <a href="#station" class="stub"><span class="n">○</span>Station</a>
     <a href="#catch" class="impl"><span class="n">●</span>Catch log</a>
     <a href="#comments" class="impl"><span class="n">●</span>Comments</a>
+    <a href="#waterlist" class="impl"><span class="n">●</span>Water list</a>
     <a href="#access">Access &amp; errors</a>
     <a href="#quickref">Quick reference</a>
   </nav>
@@ -424,6 +425,7 @@
       <div class="status-tile"><span class="ctrl-name">Fish</span><span class="ctrl-state live">Live</span><span class="ctrl-note">search + 2 lookups backed; GET /{guid} species document (1.28.0, live 2026&#8209;10&#8209;21); POST/PUT not yet</span></div>
       <div class="status-tile"><span class="ctrl-name">River</span><span class="ctrl-state live">Live</span><span class="ctrl-note">unfished + description + fish lookups backed; 5 PATCH writes fronted (Bearer-token gated); source/mouth GET+PATCH deployed and verified live 2026‑09‑09</span></div>
       <div class="status-tile"><span class="ctrl-name">Forecast</span><span class="ctrl-state live">Live</span><span class="ctrl-note">3 GETs for the app&rsquo;s Forecast tab, docapi 1.31.0 &mdash; live 2026-11-13</span></div>
+      <div class="status-tile"><span class="ctrl-name">Water list</span><span class="ctrl-state live">Live</span><span class="ctrl-note">5 cached GETs for Editor/WindshieldListCA.aspx, docapi 1.58.0 &mdash; live 2026-12-17; no expiry since 1.58.1</span></div>
       <div class="status-tile"><span class="ctrl-name">Map</span><span class="ctrl-state live">Live</span><span class="ctrl-note">GET /map/shapes for the app map, docapi 1.33.0 &mdash; live 2026-11-14; prod has no shapes yet</span></div>
       <div class="status-tile"><span class="ctrl-name">Waterbody</span><span class="ctrl-state stub">Stub</span><span class="ctrl-note">routes exist, SQL objects not created</span></div>
       <div class="status-tile"><span class="ctrl-name">Station</span><span class="ctrl-state stub">Stub</span><span class="ctrl-note">routes exist, SQL objects not created</span></div>
@@ -2266,6 +2268,62 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
         <span class="specimen-label">delete your own comment &mdash; 1.57.0</span>
       </div>
       <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">Its author, or an admin, deletes it (soft: kept in the database, gone from the list): <code>{guid, commentId, deleted: true}</code>. Another account&rsquo;s comment &rArr; <code>403 not_your_comment</code>; no such comment on that water body (or already deleted) &rArr; <code>404</code>.</p></div>
+    </div>
+  </section>
+
+  <section class="block" id="waterlist">
+    <div class="block-head">
+      <h2 class="display">Water list</h2>
+      <span class="tag">WaterListController · /api/v1/river/list</span>
+    </div>
+    <p class="prose" style="margin-bottom:18px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;17, docapi 1.58.0, deployed; no expiry since 1.58.1.</strong> The water list of the website&rsquo;s <code>Editor/WindshieldListCA.aspx</code> (A&ndash;Z bar, grid, search box, &ldquo;near&rdquo; box, admin &ldquo;last lake&rdquo; link), so that page reads nothing from SQL Server: it calls these through cproxy and docapi answers from memory.</p>
+    <p class="prose" style="margin-bottom:22px;"><strong>Cached, no expiry</strong> (1.58.1): the list is stable, so a document once loaded is served from memory until docapi restarts &mdash; switching between CA and US, states, types or letters reads SQL Server only for a key never seen (<code>CachingWaterListQueryRepository</code>, LRU bounds only; the last-edited link alone is held 1 minute). Since 1.58.2 the CA/ON and US/NY lake lists (A-Z bar and page 1 of every letter) are loaded at startup. Arguments are checked before any SQL (<code>400 invalid_document</code>); an empty list is <code>items: []</code>, never <code>404</code>. Items carry the SQL column names: <code>num, lake_name, alt_name, source_name, mouth_name, lake_id, isFish, isWell, source_lat, source_lon, mouth_lat, mouth_lon, country, state, CGNDB, CGNDM, source_loc, mouth_loc</code>.</p>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list<span class="param">?country=&amp;state=&amp;locType=&amp;letter=&amp;page=</span></span></div>
+        <span class="specimen-label">one 25-row grid page &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 10px;"><code>dbo.fn_water_list_json</code> = <code>dbo.fn_river_list(state, country, locType, letter, 0, 0, page)</code>: unfished, unmonitored water bodies of one type in a state. <code>country</code>/<code>state</code> two letters (default CA/ON), <code>locType</code> 1&ndash;65535 (default 1), <code>page</code> 0&ndash;1000 (default 0). Only the first character of <code>letter</code> counts (a letter, digit, <code>#</code>, or <code>$</code> for every letter; missing = only the digit rows). Example (the shape; values illustrative):</p>
+        <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button>{"data": {"items": [
+  {"num": 26, "lake_name": "Ash River", "alt_name": null, "source_name": null, "mouth_name": "Lake Superior",
+   "lake_id": "…", "isFish": false, "isWell": false, "source_lat": 48.71, "source_lon": -89.12,
+   "mouth_lat": 48.65, "mouth_lon": -88.98, "country": "CA", "state": "ON", "CGNDB": "FBJQX", "CGNDM": null,
+   "source_loc": "Thunder Bay District", "mouth_loc": "Thunder Bay District"}]}}</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/letters<span class="param">?country=&amp;state=&amp;locType=</span></span></div>
+        <span class="specimen-label">the A&ndash;Z bar &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_water_list_letters_json</code>: <code>{"letters": ["A", "B", &hellip;]}</code>, the distinct first letters of the same set, sorted. Same argument rules.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/search<span class="param">?q=</span></span></div>
+        <span class="specimen-label">the search box &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_water_list_search_json</code> = <code>dbo.SearchLakeList(q)</code>: name, alternative or French name, GUID, or CGNDB / CGNDM / state id; best rank first. <code>q</code> trimmed, 1&ndash;128 characters. Different from <a href="#river"><code>/river/search</code></a>, which matches each criterion on its own.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/near<span class="param">?lat=&amp;lon=&amp;radius=</span></span></div>
+        <span class="specimen-label">water bodies near a point &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_water_list_near_json</code>: source (else mouth) point within <code>radius</code> km, nearest first, each item with <code>dist_km</code>. <code>lat</code> &minus;90..90 and <code>lon</code> &minus;180..180 required (rounded to 1e&#8209;5&deg;), <code>radius</code> &gt; 0 and &le; 500, default 20.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/latest</span></div>
+        <span class="specimen-label">the water body edited last &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_lake_last_edited_json</code>: <code>{"lakeId": "&hellip;"}</code> (lower case; <code>null</code> when there is none). Held 1 minute.</p></div>
     </div>
   </section>
 
