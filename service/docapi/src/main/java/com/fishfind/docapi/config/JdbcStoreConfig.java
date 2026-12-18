@@ -20,6 +20,12 @@ import com.fishfind.docapi.repo.JdbcRiverQueryRepository;
 import com.fishfind.docapi.repo.CachingForecastQueryRepository;
 import com.fishfind.docapi.repo.ForecastQueryRepository;
 import com.fishfind.docapi.repo.CachingMapQueryRepository;
+import com.fishfind.docapi.repo.CachingWaterListQueryRepository;
+import com.fishfind.docapi.repo.JdbcWaterListQueryRepository;
+import com.fishfind.docapi.repo.WaterListQueryRepository;
+import com.fishfind.docapi.repo.WaterListWarmup;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationListener;
 import com.fishfind.docapi.repo.EnvMapMapQueryRepository;
 import com.fishfind.docapi.repo.EnvMapRepository;
 import com.fishfind.docapi.repo.EnvMapRiverQueryRepository;
@@ -244,6 +250,47 @@ public class JdbcStoreConfig {
     public NewsNearRepository newsNearRepository(JdbcTemplate jdbc, CsNewsClient csNewsClient,
                                                  ObjectMapper objectMapper) {
         return new JdbcNewsNearRepository(jdbc, csNewsClient, objectMapper);
+    }
+
+    /**
+     * The SQL-backed water list ({@code dbo.fn_water_list_*_json}, 1.58.0) for {@code Editor/WindshieldListCA.aspx}, a
+     * bean in its own right so Resilience4j can proxy it -- Resilience4j advises only Spring-managed beans.
+     */
+    @Bean
+    public WaterListQueryRepository jdbcWaterListQueryRepository(JdbcTemplate jdbc, ObjectMapper objectMapper) {
+        return new JdbcWaterListQueryRepository(jdbc, objectMapper);
+    }
+
+    /**
+     * What {@code WaterListController} injects: {@link CachingWaterListQueryRepository} (no expiry, LRU bounds only,
+     * last-edited 1 minute) in front of {@link #jdbcWaterListQueryRepository}, so SQL Server is read only on a cold
+     * entry. {@code @Primary} because two beans implement the interface.
+     */
+    @Bean
+    @Primary
+    public WaterListQueryRepository waterListQueryRepository(
+            @Qualifier("jdbcWaterListQueryRepository") WaterListQueryRepository jdbcWaterListQueryRepository) {
+        return new CachingWaterListQueryRepository(jdbcWaterListQueryRepository);
+    }
+
+    /**
+     * 1.58.2: once docapi is up, fills the water-list cache for the page's default views on one daemon thread
+     * ({@link WaterListWarmup}), so the first CA or US visitor after a restart is served from memory. Off with
+     * {@code docapi.waterlist.warmup=false}.
+     */
+    @Bean
+    public ApplicationListener<ApplicationReadyEvent> waterListWarmup(
+            WaterListQueryRepository waterListQueryRepository,
+            @Value("${docapi.waterlist.warmup:true}") boolean enabled) {
+        return event -> {
+            if (!enabled) {
+                return;
+            }
+            Thread t = new Thread(() -> WaterListWarmup.warm(waterListQueryRepository, WaterListWarmup.DEFAULT_VIEWS),
+                    "waterlist-warmup");
+            t.setDaemon(true);
+            t.start();
+        };
     }
 
     /**
