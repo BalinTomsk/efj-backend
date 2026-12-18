@@ -2,6 +2,12 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-18: **1.59.0 — `GET /api/v1/ip-block`.** The website's per-request ban check for pages that read only docapi
+  (`Editor/WindshieldListCA.aspx`), so they open no SQL Server connection: `{"blocked":bool}` from `dbo.IsIpBlocked`
+  (`cloud=true`, default) or `dbo.IsIpBanned` (`cloud=false`), 5 minutes per address (`CachingIpBlockRepository`,
+  5,000 entries; a failure is not stored). Input validated (IPv4/IPv6 only, 400 otherwise); an empty address reads
+  nothing. Tests: `IpBlockControllerTest` (4), `IpBlockRepositoryTest` (3). No database change.
+
 - 2026-12-17: **1.58.2 — water-list warm-up at startup.** The first US/NY page read SQL Server for ~17 s after a
   restart (cproxy times out at 10 s). `WaterListWarmup` now runs once docapi is ready, on one daemon thread, one query at
   a time: for CA/ON and US/NY lakes (the page's default views) it loads the A-Z bar, page 1 of "A" and page 1 of every

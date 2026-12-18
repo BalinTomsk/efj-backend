@@ -554,6 +554,19 @@ isFish, isWell, source_lat, source_lon, mouth_lat, mouth_lon, country, state, CG
 **Deploy order:** the five envfish-db functions on docapi's database first, confirmed from a fresh connection (a
 missing object opens the shared `sqlBreaker` for every SQL endpoint), then docapi 1.58.0, then the frontend page.
 
+### IP ban check — `/api/v1/ip-block` (1.59.0)
+
+`IpBlockController` + `IpBlockRepository` (`InMemoryIpBlockRepository` default: never blocked / `JdbcIpBlockRepository`
+jdbc, behind `CachingIpBlockRepository`): the website's per-request ban check (`Global.asax.cs IsRequestIpBlocked`) for
+pages that read only docapi (`DocApiOnlyPages`: `Editor/WindshieldListCA.aspx`), so those pages open no SQL Server
+connection at all. `GET /api/v1/ip-block?ip=&cloud=` → `{"blocked":true|false}`. `cloud=true` (default) runs
+`SELECT dbo.IsIpBlocked(?)` (banned, or a cloud-provider address), `cloud=false` `SELECT dbo.IsIpBanned(?)` (banned
+only), as the website's `BlockCloudProviderIps` setting picks. Each (ip, mode) answer is held **5 minutes** (5,000
+entries); a failure is not stored and is answered 500, which the website treats as "not blocked", as it treats a failed
+SQL check. An empty `ip` is never blocked and reads nothing; anything but an IPv4/IPv6 address is 400. The website also
+holds each answer 5 minutes, so a newly banned address is refused on these pages within about 10 minutes. No database
+change (the two functions are in envfish-db `script02_Funct.sql`).
+
 ### MCP — moved out to mcp-env (1.43.0)
 
 docapi served a Model Context Protocol endpoint, `POST /api/v1/mcp`, from 1.20.0 to 1.42.0 (`McpController`,

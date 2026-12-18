@@ -24,7 +24,9 @@ import com.fishfind.docapi.repo.InMemoryRiverQueryRepository;
 import com.fishfind.docapi.repo.ForecastQueryRepository;
 import com.fishfind.docapi.repo.InMemoryForecastQueryRepository;
 import com.fishfind.docapi.repo.InMemoryMapQueryRepository;
+import com.fishfind.docapi.repo.InMemoryIpBlockRepository;
 import com.fishfind.docapi.repo.InMemoryWaterListQueryRepository;
+import com.fishfind.docapi.repo.IpBlockRepository;
 import com.fishfind.docapi.repo.WaterListQueryRepository;
 import com.fishfind.docapi.repo.InMemoryNewsNearRepository;
 import com.fishfind.docapi.repo.NewsNearRepository;
@@ -117,6 +119,11 @@ public class InMemoryStoreConfig {
     @Bean
     public WaterListQueryRepository waterListQueryRepository(ObjectMapper objectMapper) {
         return new InMemoryWaterListQueryRepository(objectMapper);
+    }
+
+    @Bean
+    public IpBlockRepository ipBlockRepository() {
+        return new InMemoryIpBlockRepository();
     }
 
     @Bean

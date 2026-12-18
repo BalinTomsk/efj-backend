@@ -229,6 +229,7 @@ com.fishfind.docapi
 │   ├── WaterListQueryRepository   # 1.58.0: Editor/WindshieldListCA.aspx's list -- letters/page/search/near/lastEdited
 │   ├── JdbcWaterListQueryRepository / InMemoryWaterListQueryRepository (dbo.fn_water_list_*_json, fn_lake_last_edited_json)
 │   ├── CachingWaterListQueryRepository # @Primary in jdbc: no expiry (1.58.1; LRU bounds only), last-edited 1 min, misses not stored
+│   ├── IpBlockRepository / Jdbc / Caching (5 min) / InMemory # 1.59.0: /api/v1/ip-block, dbo.IsIpBlocked|IsIpBanned
 │   ├── WaterListWarmup                 # 1.58.2: on ApplicationReadyEvent fills CA/ON + US/NY lake lists, one thread (docapi.waterlist.warmup)
 │   ├── ForecastQueryRepository    # interface: stations / plot / reasoning (1.31.0, /api/v1/forecast)
 │   ├── InMemoryForecastQueryRepository / HttpForecastQueryRepository (env_service, 1.45.0; the JDBC one
