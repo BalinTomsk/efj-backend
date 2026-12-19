@@ -32,6 +32,12 @@ public class InMemoryFishQueryRepository implements FishQueryRepository {
         return emptyItems();
     }
 
+    /** No database: no species exists. */
+    @Override
+    public JsonNode viewer(String fishId) {
+        return null;
+    }
+
     private static JsonNode emptyItems() {
         ObjectNode doc = JsonNodeFactory.instance.objectNode();
         doc.putArray("items");

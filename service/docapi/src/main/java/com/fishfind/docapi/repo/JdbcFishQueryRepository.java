@@ -81,6 +81,9 @@ public class JdbcFishQueryRepository implements FishQueryRepository {
     /** That grid's search box (docapi 1.63.0), {@code dbo.SearchFishList} best match first. */
     static final String SPECIES_SEARCH_SQL = "SELECT dbo.fn_fish_species_search_json(?)";
 
+    /** The website's species page, {@code Resources/wfFishViewer.aspx} (docapi 1.65.0); NULL for an unknown fish. */
+    static final String VIEWER_SQL = "SET NOCOUNT ON; SELECT dbo.fn_fish_viewer_json(?)";
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
@@ -253,6 +256,21 @@ public class JdbcFishQueryRepository implements FishQueryRepository {
     @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "speciesSearchFallback")
     public JsonNode speciesSearch(String term) {
         return queryItems(SPECIES_SEARCH_SQL, ps -> ps.setString(1, term == null ? "" : term));
+    }
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "viewerFallback")
+    public JsonNode viewer(String fishId) {
+        List<String> rows = jdbc.query(VIEWER_SQL, ps -> ps.setString(1, fishId), (rs, i) -> rs.getString(1));
+        String json = rows.isEmpty() ? null : rows.get(0);
+        return json == null || json.isBlank() ? null : parseItem(json);
+    }
+
+    /** Circuit-breaker fallback for {@link #viewer}. */
+    @SuppressWarnings("unused")
+    public JsonNode viewerFallback(String fishId, Throwable ex) {
+        throw new RuntimeException("SQL fish-viewer query failed for fish " + fishId, ex);
     }
 
     /** A {@code {"items":[...]}} scalar; NULL or blank (the functions never return it) is an empty list. */

@@ -1084,6 +1084,16 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
 
     <div class="endpoint">
       <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/viewer/<span class="param">{guid}</span></span></div>
+        <span class="specimen-label">The website's fish page in one call (docapi 1.65.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">Everything <code>Resources/wfFishViewer.aspx</code> shows, so the page runs no SQL itself: <code>dbo.fn_fish_viewer_json</code> &mdash; <code>general</code> (<code>fn_edit_fish_general</code>: names, texts, default picture and its state), <code>images</code> (<code>fn_fish_image_gallery</code>, newest first; the bytes are <code>/fish/photo/{guid}/{imageId}</code>), <code>has_document</code>, <code>habitat</code>, <code>zoo</code>, <code>spawn</code>, <code>spawn_detail</code> and <code>food</code>, under the SQL column names. The same for every caller. Not cached: <code>Cache-Control: no-store</code>, no in-memory copy. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/search<span class="param">?q=</span></span></div>
         <span class="specimen-label">relevance-ranked catalogue search</span>
       </div>
