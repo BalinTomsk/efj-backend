@@ -2,6 +2,16 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-19: **1.67.0 — `GET /api/v1/river/regulations/{guid}`, the website's Regulations tab.** So
+  `Resources/wfRiverViewRegulations.aspx` reads only docapi and runs no SQL Server query on a normal view (as the river,
+  fish and Fishing pages). Returns the new `dbo.fn_lake_regulations_viewer_json` (one call for the page's up to four
+  reads): `river` (the fn_river_view_regulations row, or null), `header` + `first_zone` (the page's fallback when that
+  row is missing: vw_lake + states, the first fn_GetAllLakeZones zone) and `rules` (fn_lake_regulation_view_rules,
+  newest year first), under the SQL column names. The same for every caller. **Not cached** (Maximus, 2026-12-19: "no
+  cached"): no copy here and `Cache-Control: no-store`. Unknown water body ⇒ 404, malformed GUID ⇒ 400 with no SQL.
+  Needs the function in the database first (envfish-db `script02_Funct.sql`, `unit_test@LakeRegulationsViewerJson.sql`).
+  2 new `RiverControllerTest`s; `mvn -B test` 617 run, 0 failures.
+
 - 2026-12-19: **1.66.0 — `GET /api/v1/river/fishing/{guid}` and `/river/catch-photo/{memo}/{photo}`, the website's
   Fishing tab.** So `Resources/wfRiverViewFishing.aspx` (the Fishing tab and its Catch Log) reads only docapi and runs
   no SQL Server query on a normal view (as the river and fish pages). `/river/fishing/{guid}` returns the new

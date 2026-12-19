@@ -205,6 +205,11 @@ public class EnvRiverQueryRepository implements RiverQueryRepository {
     }
 
     @Override
+    public JsonNode regulations(String lakeId) {
+        return sql.regulations(lakeId);
+    }
+
+    @Override
     public JsonNode search(RiverSearchCriteria criteria) {
         return sql.search(criteria);
     }

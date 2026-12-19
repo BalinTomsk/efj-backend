@@ -690,6 +690,38 @@ class RiverControllerTest {
         verify(queryRepository, never()).catchPhoto(eq("not-a-guid"), anyString());
     }
 
+    // ---- the website Regulations page (1.67.0) ----
+
+    @Test
+    void regulationsReturnsTheDocumentUncached() throws Exception {
+        when(queryRepository.regulations(VIEWER_GUID))
+                .thenReturn(objectMapper.readTree("{\"river\":null,\"header\":{\"lake_name\":\"Speed River\"},"
+                        + "\"first_zone\":16,\"rules\":[{\"reg_year\":2026,\"reg_level\":2}]}"));
+
+        mockMvc.perform(get("/api/v1/river/regulations/" + VIEWER_GUID.toUpperCase()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.header.lake_name").value("Speed River"))
+                .andExpect(jsonPath("$.data.first_zone").value(16))
+                .andExpect(jsonPath("$.data.rules[0].reg_level").value(2))
+                .andExpect(jsonPath("$.error").doesNotExist());
+        verify(queryRepository).regulations(VIEWER_GUID);
+    }
+
+    @Test
+    void regulationsOfAnUnknownGuidIs404AndOfAMalformedOne400() throws Exception {
+        when(queryRepository.regulations(anyString())).thenReturn(null);
+        mockMvc.perform(get("/api/v1/river/regulations/00000000-0000-0000-0000-000000000000"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+
+        mockMvc.perform(get("/api/v1/river/regulations/not-a-guid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_document"));
+        verify(queryRepository, never()).regulations("not-a-guid");
+    }
+
     // ---- recent catches (1.53.0) ----
 
     @Test
