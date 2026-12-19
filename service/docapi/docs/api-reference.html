@@ -1532,6 +1532,26 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
 
     <div class="endpoint">
       <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/fishing/<span class="param">{guid}</span></span></div>
+        <span class="specimen-label">The website's Fishing tab in one call (docapi 1.66.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">Everything <code>Resources/wfRiverViewFishing.aspx</code> (the Fishing tab and its Catch Log) shows, so the page runs no SQL itself: <code>dbo.fn_lake_fishing_viewer_json</code> &mdash; <code>river</code> (the <code>fn_river_view_fishing</code> row), <code>has_regulations</code>, <code>pending_clone_id</code> and <code>memos</code> (newest catch first, each with <code>photos</code> (ids, credits, likes; the bytes are <code>/river/catch-photo/{memo}/{photo}</code>), <code>comments</code> and the species&rsquo; hover card <code>preview_*</code>), under the SQL column names. The caller is <code>X-Fish-User</code> / <code>X-Fish-Role</code> as cproxy stamps them; a guest gets no positions, no private memos and one photo per memo. Never cached. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/catch-photo/<span class="param">{memo}</span>/<span class="param">{photo}</span></span></div>
+        <span class="specimen-label">One catch-log photo (docapi 1.66.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">The bytes behind a <code>/river/fishing</code> <code>memos[].photos[].catch_memo_photo_id</code> (<code>dbo.fn_catch_memo_photo_handler</code>). Public, <code>Cache-Control: public, max-age=86400</code>, ETag <code>"catch-&lt;photo&gt;-&lt;length&gt;"</code>; a matching <code>If-None-Match</code> &rarr; <code>304</code>. Hidden or unknown photo &rarr; <code>404</code>; malformed id &rarr; <code>400</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/viewer/<span class="param">{guid}</span><span class="param">?trial=</span></span></div>
         <span class="specimen-label">The website's river page in one call (docapi 1.64.0)</span>
       </div>

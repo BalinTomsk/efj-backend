@@ -2,6 +2,19 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-19: **1.66.0 — `GET /api/v1/river/fishing/{guid}` and `/river/catch-photo/{memo}/{photo}`, the website's
+  Fishing tab.** So `Resources/wfRiverViewFishing.aspx` (the Fishing tab and its Catch Log) reads only docapi and runs
+  no SQL Server query on a normal view (as the river and fish pages). `/river/fishing/{guid}` returns the new
+  `dbo.fn_lake_fishing_viewer_json` for the caller (one call for what the page read with 3 queries plus 3 per memo):
+  `river` (the fn_river_view_fishing row), `has_regulations`, `pending_clone_id`, `memos` (fn_catch_memo_list newest
+  catch first, each with `photos` without bytes, `comments` and the species' hover card `preview_*`), under the SQL
+  column names. The caller comes from cproxy's `X-Fish-User` / `X-Fish-Role`; the visibility rules stay in the SQL
+  functions (a guest gets no positions, no private memos, one photo per memo; an admin every memo). Not cached.
+  `/river/catch-photo/{memo}/{photo}` is one catch photo (`dbo.fn_catch_memo_photo_handler`), public as the website
+  always served it, cached a day with an ETag (304); a hidden or unknown photo is a 404, a malformed id a 400. Needs
+  `dbo.fn_lake_fishing_viewer_json` in the database first (envfish-db `script02_Funct.sql`,
+  `unit_test@LakeFishingViewerJson.sql`). 5 new `RiverControllerTest`s; `mvn -B test` 514 run, 0 failures.
+
 - 2026-12-19: **1.65.0 — `GET /api/v1/fish/viewer/{guid}`, the website's fish page.** So
   `Resources/wfFishViewer.aspx` reads only docapi and runs no SQL Server query on a normal view (as the river page).
   Returns the new `dbo.fn_fish_viewer_json` (one call for the page's eight reads): `general`

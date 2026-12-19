@@ -612,6 +612,82 @@ class RiverControllerTest {
         verify(queryRepository, never()).lakePhoto(0);
     }
 
+    // ---- the website Fishing page (1.66.0) ----
+
+    private static final String FISHING_MEMO = "01a28c6b-7b3e-7d60-8c02-d5d716488f1e";
+    private static final String FISHING_PHOTO = "01a28c6b-7b49-7043-b8af-e9687d479cc9";
+
+    @Test
+    void fishingPassesTheSignedInUserAndReturnsTheDocument() throws Exception {
+        when(queryRepository.fishing(VIEWER_GUID, VIEWER_USER, false))
+                .thenReturn(objectMapper.readTree("{\"river\":{\"lake_name\":\"Speed River\"},\"has_regulations\":false,"
+                        + "\"pending_clone_id\":null,\"memos\":[{\"catch_memo_id\":\"" + FISHING_MEMO + "\",\"photos\":[],\"comments\":[]}]}"));
+
+        mockMvc.perform(get("/api/v1/river/fishing/0C61747E849C20C35BA42C626455A57A")
+                        .header(Caller.USER_HEADER, VIEWER_USER).header(ViewerRole.HEADER, "user"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.river.lake_name").value("Speed River"))
+                .andExpect(jsonPath("$.data.memos[0].catch_memo_id").value(FISHING_MEMO))
+                .andExpect(jsonPath("$.error").doesNotExist());
+    }
+
+    @Test
+    void fishingIsTheGuestViewWithoutAUserAndTheAdminViewForAnAdmin() throws Exception {
+        when(queryRepository.fishing(anyString(), any(), anyBoolean())).thenReturn(objectMapper.readTree("{\"memos\":[]}"));
+
+        mockMvc.perform(get("/api/v1/river/fishing/" + VIEWER_GUID).header(ViewerRole.HEADER, "admin"))
+                .andExpect(status().isOk());
+        verify(queryRepository).fishing(VIEWER_GUID, null, true);
+
+        mockMvc.perform(get("/api/v1/river/fishing/" + VIEWER_GUID).header(Caller.USER_HEADER, "not-a-guid"))
+                .andExpect(status().isOk());
+        verify(queryRepository).fishing(VIEWER_GUID, null, false);
+
+        mockMvc.perform(get("/api/v1/river/fishing/" + VIEWER_GUID)
+                        .header(Caller.USER_HEADER, VIEWER_USER).header(ViewerRole.HEADER, "admin"))
+                .andExpect(status().isOk());
+        verify(queryRepository).fishing(VIEWER_GUID, VIEWER_USER, true);
+    }
+
+    @Test
+    void fishingOfAnUnknownGuidIs404AndOfAMalformedOne400() throws Exception {
+        when(queryRepository.fishing(anyString(), any(), anyBoolean())).thenReturn(null);
+        mockMvc.perform(get("/api/v1/river/fishing/00000000-0000-0000-0000-000000000000"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+
+        mockMvc.perform(get("/api/v1/river/fishing/not-a-guid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_document"));
+        verify(queryRepository, never()).fishing(eq("not-a-guid"), any(), anyBoolean());
+    }
+
+    @Test
+    void catchPhotoServesTheBytesWithAnETagAndAnswersARepeatWith304() throws Exception {
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3, 4};
+        when(queryRepository.catchPhoto(FISHING_MEMO, FISHING_PHOTO)).thenReturn(jpeg);
+
+        mockMvc.perform(get("/api/v1/river/catch-photo/" + FISHING_MEMO.toUpperCase() + "/" + FISHING_PHOTO))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("ETag", "\"catch-" + FISHING_PHOTO + "-8\""))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(jpeg));
+
+        mockMvc.perform(get("/api/v1/river/catch-photo/" + FISHING_MEMO + "/" + FISHING_PHOTO)
+                        .header("If-None-Match", "\"catch-" + FISHING_PHOTO + "-8\""))
+                .andExpect(status().isNotModified());
+    }
+
+    @Test
+    void catchPhotoOfAnUnknownPhotoIs404AndOfAMalformedId400() throws Exception {
+        when(queryRepository.catchPhoto(anyString(), anyString())).thenReturn(null);
+        mockMvc.perform(get("/api/v1/river/catch-photo/" + FISHING_MEMO + "/" + FISHING_PHOTO))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/river/catch-photo/not-a-guid/" + FISHING_PHOTO))
+                .andExpect(status().isBadRequest());
+        verify(queryRepository, never()).catchPhoto(eq("not-a-guid"), anyString());
+    }
+
     // ---- recent catches (1.53.0) ----
 
     @Test
