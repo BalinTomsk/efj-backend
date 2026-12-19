@@ -144,6 +144,28 @@ public interface RiverQueryRepository {
     byte[] lakePhoto(int imageId);
 
     /**
+     * Everything one view of the website's {@code Resources/wfRiverViewFishing.aspx} (the Fishing tab and its Catch
+     * Log) reads (1.66.0), so that page runs no SQL Server query: {@code dbo.fn_lake_fishing_viewer_json} --
+     * {@code river} (the fn_river_view_fishing row), {@code has_regulations}, {@code pending_clone_id} and {@code memos}
+     * (fn_catch_memo_list newest catch first, each with {@code photos} without bytes, {@code comments} and the species'
+     * hover card {@code preview_*}), under the SQL column names.
+     *
+     * @param viewerId the signed-in account (canonical GUID) or {@code null}; a guest gets no positions, no private
+     *                 memos and one photo per memo
+     * @param admin    true for an admin viewer (every memo, editable)
+     * @return the document, or {@code null} for an unknown water body
+     */
+    JsonNode fishing(String lakeId, String viewerId, boolean admin);
+
+    /**
+     * One catch-log photo's bytes (1.66.0), the picture behind a {@link #fishing} {@code photos[]} entry:
+     * {@code dbo.fn_catch_memo_photo_handler(memo, photo)}; a hidden photo has none.
+     *
+     * @return the bytes, or {@code null} when the memo has no visible photo with that id
+     */
+    byte[] catchPhoto(String memoId, String photoId);
+
+    /**
      * Water-body lookup and ranking by any combination of criteria; every non-null one must match (AND).
      * Backed by {@code dbo.fn_river_search_json}. The caller validates and normalizes the inputs, and at
      * least one criterion ({@link RiverSearchCriteria#hasCriterion}) is set. Region, type, sort and paging

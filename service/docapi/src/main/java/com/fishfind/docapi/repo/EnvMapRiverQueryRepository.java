@@ -160,6 +160,16 @@ public class EnvMapRiverQueryRepository implements RiverQueryRepository {
     }
 
     @Override
+    public JsonNode fishing(String lakeId, String viewerId, boolean admin) {
+        return delegate.fishing(lakeId, viewerId, admin);
+    }
+
+    @Override
+    public byte[] catchPhoto(String memoId, String photoId) {
+        return delegate.catchPhoto(memoId, photoId);
+    }
+
+    @Override
     public JsonNode search(RiverSearchCriteria criteria) {
         return delegate.search(criteria);
     }

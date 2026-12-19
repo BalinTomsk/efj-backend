@@ -322,6 +322,51 @@ public class JdbcRiverQueryRepository implements RiverQueryRepository {
         throw new RuntimeException("SQL lake-photo query failed for image " + imageId, ex);
     }
 
+    /**
+     * The website Fishing page's whole read (1.66.0): {@code dbo.fn_lake_fishing_viewer_json(lake, viewer, admin)}, one
+     * scalar. Parameters: lake, viewer (or NULL), admin bit.
+     */
+    static final String FISHING_SQL = "SET NOCOUNT ON; SELECT dbo.fn_lake_fishing_viewer_json(?, ?, ?)";
+
+    /** One catch-log photo's bytes (1.66.0): {@code dbo.fn_catch_memo_photo_handler(memo, photo)}. */
+    static final String CATCH_PHOTO_SQL = "SET NOCOUNT ON; SELECT dbo.fn_catch_memo_photo_handler(?, ?)";
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "fishingFallback")
+    public JsonNode fishing(String lakeId, String viewerId, boolean admin) {
+        List<String> rows = jdbc.query(FISHING_SQL, ps -> {
+            ps.setString(1, lakeId);
+            ps.setString(2, viewerId);
+            ps.setBoolean(3, admin);
+        }, (rs, i) -> rs.getString(1));
+        String json = rows.isEmpty() ? null : rows.get(0);
+        return json == null || json.isBlank() ? null : parse(json);
+    }
+
+    /** Circuit-breaker fallback for {@link #fishing}. */
+    @SuppressWarnings("unused")
+    public JsonNode fishingFallback(String lakeId, String viewerId, boolean admin, Throwable ex) {
+        throw new RuntimeException("SQL river-fishing query failed for id " + lakeId, ex);
+    }
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "catchPhotoFallback")
+    public byte[] catchPhoto(String memoId, String photoId) {
+        List<byte[]> rows = jdbc.query(CATCH_PHOTO_SQL, ps -> {
+            ps.setString(1, memoId);
+            ps.setString(2, photoId);
+        }, (rs, i) -> rs.getBytes(1));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** Circuit-breaker fallback for {@link #catchPhoto}. */
+    @SuppressWarnings("unused")
+    public byte[] catchPhotoFallback(String memoId, String photoId, Throwable ex) {
+        throw new RuntimeException("SQL catch-photo query failed for memo " + memoId, ex);
+    }
+
     @Override
     @Retry(name = "sqlRetry")
     @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "searchFallback")

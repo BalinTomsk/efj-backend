@@ -600,6 +600,8 @@ bean per profile.
 
 | Endpoint | SQL | Notes |
 |----------|-----|-------|
+| `GET /api/v1/river/fishing/{guid}` | `SELECT dbo.fn_lake_fishing_viewer_json(?, ?, ?)` | 1.66.0: the website's `Resources/wfRiverViewFishing.aspx` in one call (lake, `X-Fish-User` or NULL, admin bit); the SQL functions apply the guest rules; never cached; unknown ⇒ 404, malformed ⇒ 400 with no SQL. |
+| `GET /api/v1/river/catch-photo/{memo}/{photo}` | `SELECT dbo.fn_catch_memo_photo_handler(?, ?)` | 1.66.0: one visible catch photo's bytes (public, 1 day, ETag `"catch-<photo>-<length>"`, 304); hidden/unknown ⇒ 404, malformed ⇒ 400. |
 | `GET /api/v1/river/viewer/{guid}?trial=` | `SELECT dbo.fn_lake_viewer_json(?, ?, ?, ?)` | 1.64.0: the website's `Resources/wfRiverViewer.aspx` in one call (lake, trial bit, `X-Fish-User` or NULL, admin bit); guest ⇒ trial view, no catch positions; unknown ⇒ 404, malformed ⇒ 400 with no SQL. |
 | `GET /api/v1/river/photo/{imageId}` | `SELECT dbo.fn_lake_image_pic(?)` | 1.64.0: one lake photo's bytes (ETag `"lake-<id>-<length>"`, 304); unknown or &lt;1 ⇒ 404. |
 | `GET /api/v1/fish/viewer/{guid}` | `SELECT dbo.fn_fish_viewer_json(?)` | 1.65.0: the website's `Resources/wfFishViewer.aspx` in one call (`general`, `images`, `has_document`, `habitat`, `zoo`, `spawn`, `spawn_detail`, `food`); not cached on any layer (`no-store`); unknown ⇒ 404, malformed ⇒ 400 with no SQL. |
@@ -1031,7 +1033,7 @@ set `NVD_API_KEY`). Kept out of the default lifecycle.
   `q` ⇒ 400.
 - `RiverControllerTest` — `@WebMvcTest(RiverController.class)`, `@MockBean` `RiverQueryRepository` +
   `RiverFishCommandRepository` + `RiverDescriptionCommandRepository` + `RiverLinkCommandRepository`
-  (82; 1.64.0: `/river/viewer/{guid}` user, role and trial passed, guest forced to the trial view, 404/400, `/river/photo/{id}` bytes + ETag + 304, unknown or 0 ⇒ 404): `PATCH /river/source|mouth/{guid}/point` (1.25.0: 5), `/river/tributaries/{guid}` (1.22.0: GUID normalized, limit default/cap, 404 unknown, 400 malformed with
+  (87; 1.66.0: `/river/fishing/{guid}` user and admin passed, guest without a user, 404/400, `/river/catch-photo` bytes + ETag + 304, 404/400; 1.64.0: `/river/viewer/{guid}` user, role and trial passed, guest forced to the trial view, 404/400, `/river/photo/{id}` bytes + ETag + 304, unknown or 0 ⇒ 404): `PATCH /river/source|mouth/{guid}/point` (1.25.0: 5), `/river/tributaries/{guid}` (1.22.0: GUID normalized, limit default/cap, 404 unknown, 400 malformed with
   the repository never called), `/river/barriers/{guid}` (1.24.0: same three cases), `/river/search` (envelope, GUID/CGNDB normalization, upper-case param names, limit cap, 1.26.0 region/type/sort/offset and their 400s, 400s with
   the repository never called), `/river/unfished` result mapping, default fallback (missing params → CA/ON/2), bad-code/river
   cleaning (never rejected), lower-case state upper-casing, `GET /river/description/{guid}` (200 doc /
