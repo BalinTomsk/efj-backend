@@ -600,6 +600,8 @@ bean per profile.
 
 | Endpoint | SQL | Notes |
 |----------|-----|-------|
+| `GET /api/v1/river/viewer/{guid}?trial=` | `SELECT dbo.fn_lake_viewer_json(?, ?, ?, ?)` | 1.64.0: the website's `Resources/wfRiverViewer.aspx` in one call (lake, trial bit, `X-Fish-User` or NULL, admin bit); guest ⇒ trial view, no catch positions; unknown ⇒ 404, malformed ⇒ 400 with no SQL. |
+| `GET /api/v1/river/photo/{imageId}` | `SELECT dbo.fn_lake_image_pic(?)` | 1.64.0: one lake photo's bytes (ETag `"lake-<id>-<length>"`, 304); unknown or &lt;1 ⇒ 404. |
 | `GET /api/v1/fish/list?type=` | `SELECT dbo.fn_fish_species_list_json(?)` | 1.63.0: the website's `Editor/FishList.aspx` grid, `{items:[{num, fish_name, fish_latin, fish_id, has_image}]}` in name order; NULL type = every species; non-integer type ⇒ 400 with no SQL. |
 | `GET /api/v1/fish/list/search?q=` | `SELECT dbo.fn_fish_species_search_json(?)` | 1.63.0: that page's search box (`dbo.SearchFishList`), same shape; blank term allowed (= every species), trimmed + capped at 64. |
 | `GET /api/v1/fish/search?q=` | `SELECT fish_name, fish_latin, fish_id, irank FROM dbo.SearchFishList(?) ORDER BY irank ASC` | relevance-ranked species search over primary name / Latin / `alt_name` synonyms; `SearchFishList` is a TVF that normalizes the term itself (no LIKE-escaping in Java), `varchar(64)` so the term is trimmed+capped at 64; `FishSearchItem` = (fishId, name, latin, rank — lower is better, 0 = exact); blank/missing `q` ⇒ 400. Literal `/search` matched ahead of `/{id}`. |
@@ -1028,7 +1030,7 @@ set `NVD_API_KEY`). Kept out of the default lifecycle.
   `q` ⇒ 400.
 - `RiverControllerTest` — `@WebMvcTest(RiverController.class)`, `@MockBean` `RiverQueryRepository` +
   `RiverFishCommandRepository` + `RiverDescriptionCommandRepository` + `RiverLinkCommandRepository`
-  (49): `PATCH /river/source|mouth/{guid}/point` (1.25.0: 5), `/river/tributaries/{guid}` (1.22.0: GUID normalized, limit default/cap, 404 unknown, 400 malformed with
+  (82; 1.64.0: `/river/viewer/{guid}` user, role and trial passed, guest forced to the trial view, 404/400, `/river/photo/{id}` bytes + ETag + 304, unknown or 0 ⇒ 404): `PATCH /river/source|mouth/{guid}/point` (1.25.0: 5), `/river/tributaries/{guid}` (1.22.0: GUID normalized, limit default/cap, 404 unknown, 400 malformed with
   the repository never called), `/river/barriers/{guid}` (1.24.0: same three cases), `/river/search` (envelope, GUID/CGNDB normalization, upper-case param names, limit cap, 1.26.0 region/type/sort/offset and their 400s, 400s with
   the repository never called), `/river/unfished` result mapping, default fallback (missing params → CA/ON/2), bad-code/river
   cleaning (never rejected), lower-case state upper-casing, `GET /river/description/{guid}` (200 doc /

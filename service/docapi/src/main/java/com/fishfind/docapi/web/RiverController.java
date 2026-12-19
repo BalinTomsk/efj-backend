@@ -15,8 +15,10 @@ import com.fishfind.docapi.service.ApiProblemException;
 import com.fishfind.docapi.service.DocumentNotFoundException;
 import com.fishfind.docapi.service.ApiProblemException;
 import com.fishfind.docapi.service.InvalidDocumentException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -653,6 +656,66 @@ public class RiverController {
         } catch (NumberFormatException ex) {
             return CATCHES_DEFAULT_LIMIT;
         }
+    }
+
+    /**
+     * Everything one view of the website's {@code Resources/wfRiverViewer.aspx} reads (1.64.0), so that page runs no SQL
+     * Server query: {@code dbo.fn_lake_viewer_json}, under the SQL column names the page used (see
+     * {@link RiverQueryRepository#viewer}). The caller is {@value Caller#USER_HEADER} / {@value ViewerRole#HEADER} as
+     * cproxy stamps them: a guest gets no catch positions and always the trial view, whatever {@code trial} says; an
+     * admin gets the longer tributary / close-by lists. The GUID is validated before the repository is called.
+     *
+     * @param guid  the water body's GUID (36-char, 32-hex or braced)
+     * @param trial {@code 0} for a registered visitor's full view; anything else (or missing) is the trial view
+     * @return the document in the response envelope
+     * @throws InvalidDocumentException  if {@code guid} is not a GUID (→ 400)
+     * @throws DocumentNotFoundException if no water body exists for the id (→ 404)
+     */
+    @GetMapping("/viewer/{guid}")
+    public ApiResponse<JsonNode> viewer(
+            @PathVariable String guid,
+            @RequestParam(required = false) String trial,
+            @RequestHeader(value = Caller.USER_HEADER, required = false) String user,
+            @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        String id = normalizeGuid(guid);
+        Caller caller = Caller.fromHeaders(role, user);
+        boolean isTrial = caller.userId() == null || !"0".equals(trial == null ? null : trial.trim());
+        JsonNode document = queryRepository.viewer(id, isTrial, caller.userId(), caller.role() == ViewerRole.ADMIN);
+        if (document == null) {
+            throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
+        }
+        return ApiResponse.ok(document);
+    }
+
+    /** How long a browser or proxy may keep a lake photo (1.64.0); a changed photo gets a new id. */
+    static final int LAKE_PHOTO_CACHE_DAYS = 7;
+
+    /**
+     * One lake photo, the bytes behind a {@code /viewer/{guid}} {@code images[].lake_image_id} (1.64.0):
+     * {@code dbo.fn_lake_image_pic}. Public, as the website's image handler always served lake photos; cached like
+     * {@code /fish/photo}: public {@code max-age}, an ETag of {@code "lake-<id>-<length>"}, {@code If-None-Match}
+     * answered with 304.
+     *
+     * @return 200 with the image, 304, or 404 when no photo has that id
+     */
+    @GetMapping(value = "/photo/{imageId}", produces = MediaType.ALL_VALUE)
+    public ResponseEntity<byte[]> lakePhoto(@PathVariable int imageId,
+                                            @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
+        byte[] bytes = imageId < 1 ? null : queryRepository.lakePhoto(imageId);
+        if (bytes == null || bytes.length == 0) {
+            return ResponseEntity.notFound().build();
+        }
+        String etag = "\"lake-" + imageId + "-" + bytes.length + "\"";
+        CacheControl cache = CacheControl.maxAge(Duration.ofDays(LAKE_PHOTO_CACHE_DAYS)).cachePublic();
+        if (ifNoneMatch != null && ifNoneMatch.contains(etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).cacheControl(cache).build();
+        }
+        return ResponseEntity.ok()
+                .eTag(etag)
+                .cacheControl(cache)
+                .contentType(MediaType.parseMediaType(NewsController.sniffContentType(bytes)))
+                .contentLength(bytes.length)
+                .body(bytes);
     }
 
     /**
