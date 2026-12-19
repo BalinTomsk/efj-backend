@@ -308,6 +308,27 @@ public class FishController extends AbstractDocumentController {
     }
 
     /**
+     * Everything one view of the website's {@code Resources/wfFishViewer.aspx} reads (1.65.0), so that page runs no
+     * SQL Server query: {@code dbo.fn_fish_viewer_json}, under the SQL column names the page used (see
+     * {@link FishQueryRepository#viewer}). The same for every caller. Deliberately not cached here (no in-memory copy,
+     * {@code Cache-Control: no-store}): the page shows what the database holds now.
+     *
+     * @param guid the species GUID (36-char, 32-hex or braced)
+     * @return the document in the response envelope
+     * @throws InvalidDocumentException  if {@code guid} is not a GUID (→ 400, no SQL)
+     * @throws DocumentNotFoundException if no species has that id (→ 404)
+     */
+    @GetMapping("/viewer/{guid}")
+    public ResponseEntity<ApiResponse<JsonNode>> viewer(@PathVariable String guid) {
+        String fishId = RiverController.normalizeGuid(guid);
+        JsonNode document = queryRepository.viewer(fishId);
+        if (document == null) {
+            throw new DocumentNotFoundException(DocumentType.FISH, fishId);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(document));
+    }
+
+    /**
      * Relevance-ranked search over the species catalogue: matches the term against a fish's primary
      * name, Latin name, and alternative/common names (so "rosefish" or "ling" resolves to the right
      * species even when it isn't the primary name), best match first. Backed by

@@ -2,6 +2,17 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-19: **1.65.0 — `GET /api/v1/fish/viewer/{guid}`, the website's fish page.** So
+  `Resources/wfFishViewer.aspx` reads only docapi and runs no SQL Server query on a normal view (as the river page).
+  Returns the new `dbo.fn_fish_viewer_json` (one call for the page's eight reads): `general`
+  (fn_edit_fish_general), `images` (fn_fish_image_gallery, newest first, no bytes), `has_document`, `habitat`
+  (fn_read_fish_edit_list row), `zoo` (vw_read_fish_zoo), `spawn` (vw_read_fish_spawn), `spawn_detail`
+  (fn_fish_spawn) and `food` (vw_editor_fish_food), under the SQL column names. The same for every caller.
+  **Not cached** (Maximus, 2026-12-19: "no cached"): no in-memory copy and `Cache-Control: no-store`. The photos keep
+  coming from the existing `/fish/photo/{guid}/{imageId}`. Unknown species ⇒ 404, malformed GUID ⇒ 400 with no SQL.
+  Needs the function in the database first (envfish-db `script02_Funct.sql`, `unit_test@FishViewerJson.sql`).
+  2 new `FishControllerTest`s; `mvn -B test` 610 run, 0 failures.
+
 - 2026-12-19: **1.64.0 — `GET /api/v1/river/viewer/{guid}` and `/river/photo/{imageId}`, the website's river page.**
   So `Resources/wfRiverViewer.aspx` reads only docapi and runs no SQL Server query on a normal view (as
   WindshieldListCA, RscRiverList, Default.aspx and FishList). `/river/viewer/{guid}?trial=` returns the new

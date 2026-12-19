@@ -135,4 +135,15 @@ public interface FishQueryRepository {
      * @return the same shape as {@link #speciesList}; never {@code null}
      */
     JsonNode speciesSearch(String term);
+
+    /**
+     * Everything one view of the website's {@code Resources/wfFishViewer.aspx} reads (docapi 1.65.0), backed by
+     * {@code dbo.fn_fish_viewer_json}: {@code general}, {@code images} (no bytes), {@code has_document},
+     * {@code habitat}, {@code zoo}, {@code spawn}, {@code spawn_detail} and {@code food}, under the SQL column names
+     * the page used. Not cached on any layer: every call reads the database.
+     *
+     * @param fishId the species GUID (36-char)
+     * @return the document, or {@code null} when no species has that id
+     */
+    JsonNode viewer(String fishId);
 }

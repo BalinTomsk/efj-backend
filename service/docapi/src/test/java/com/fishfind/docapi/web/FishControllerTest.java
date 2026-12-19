@@ -544,4 +544,33 @@ class FishControllerTest {
                 .andExpect(status().isBadRequest());
         verify(queryRepository, never()).watersNear(anyString(), anyDouble(), anyDouble(), anyInt(), anyInt());
     }
+    // ---- GET /viewer/{guid}: Resources/wfFishViewer.aspx (dbo.fn_fish_viewer_json, 1.65.0) ----
+
+    @Test
+    void viewerReturnsTheDocumentForTheNormalizedGuidAndIsNotCached() throws Exception {
+        when(queryRepository.viewer(anyString())).thenReturn(objectMapper.readTree(
+                "{\"general\":{\"fish_name\":\"Walleye\"},\"images\":[{\"fish_image_id\":7}],\"has_document\":true}"));
+        mockMvc.perform(get("/api/v1/fish/viewer/" + WALLEYE.replace("-", "").toLowerCase()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.general.fish_name").value("Walleye"))
+                .andExpect(jsonPath("$.data.images[0].fish_image_id").value(7))
+                .andExpect(jsonPath("$.data.has_document").value(true));
+        ArgumentCaptor<String> id = ArgumentCaptor.forClass(String.class);
+        verify(queryRepository).viewer(id.capture());
+        assertThat(id.getValue()).isEqualToIgnoringCase(WALLEYE);
+    }
+
+    @Test
+    void viewerOfAnUnknownGuidIs404AndOfAMalformedOne400WithoutSql() throws Exception {
+        when(queryRepository.viewer(anyString())).thenReturn(null);
+        mockMvc.perform(get("/api/v1/fish/viewer/00000000-0000-0000-0000-000000000000"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+
+        mockMvc.perform(get("/api/v1/fish/viewer/not-a-guid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_document"));
+        verify(queryRepository, never()).viewer(eq("not-a-guid"));
+    }
 }
