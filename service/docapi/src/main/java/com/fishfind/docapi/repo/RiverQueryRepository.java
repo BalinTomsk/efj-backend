@@ -121,6 +121,29 @@ public interface RiverQueryRepository {
     JsonNode catches(String lakeId, String viewerId, boolean admin, int limit);
 
     /**
+     * Everything one view of the website's {@code Resources/wfRiverViewer.aspx} reads (1.64.0), so that page runs no
+     * SQL Server query: {@code dbo.fn_lake_viewer_json} -- {@code info} (fn_lake_view_info's XML text), {@code lake}
+     * (the vw_lake source/mouth row), {@code has_regulations}, {@code through_river}, {@code through_lakes},
+     * {@code catches} (the positions the viewer may see), {@code stations}, {@code images} (no bytes),
+     * {@code own_regulations}, {@code tributaries}, {@code close_by} and {@code fish} (with each species' hover card),
+     * under the SQL column names.
+     *
+     * @param trial    the page's trial view (fewer tributary rows); true for a guest
+     * @param viewerId the signed-in account (canonical GUID) or {@code null}; a guest gets no catch positions
+     * @param admin    true for an admin viewer (longer tributary / close-by lists, every catch position)
+     * @return the document, or {@code null} for an unknown water body
+     */
+    JsonNode viewer(String lakeId, boolean trial, String viewerId, boolean admin);
+
+    /**
+     * One lake photo's bytes by its {@code lake_image_id} (1.64.0), the picture behind a {@link #viewer} image entry:
+     * {@code dbo.fn_lake_image_pic}.
+     *
+     * @return the bytes, or {@code null} when no photo has that id
+     */
+    byte[] lakePhoto(int imageId);
+
+    /**
      * Water-body lookup and ranking by any combination of criteria; every non-null one must match (AND).
      * Backed by {@code dbo.fn_river_search_json}. The caller validates and normalizes the inputs, and at
      * least one criterion ({@link RiverSearchCriteria#hasCriterion}) is set. Region, type, sort and paging

@@ -2,6 +2,18 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-19: **1.64.0 — `GET /api/v1/river/viewer/{guid}` and `/river/photo/{imageId}`, the website's river page.**
+  So `Resources/wfRiverViewer.aspx` reads only docapi and runs no SQL Server query on a normal view (as
+  WindshieldListCA, RscRiverList, Default.aspx and FishList). `/river/viewer/{guid}?trial=` returns the new
+  `dbo.fn_lake_viewer_json` (one call for what the page read with ~30 queries: fn_lake_view_info's XML as `info`, the
+  vw_lake source/mouth row as `lake`, `has_regulations`, `through_river`, `through_lakes`, `catches`, `stations`,
+  `images` without bytes, `own_regulations`, `tributaries`, `close_by`, `fish` with each species' hover card), under
+  the SQL column names. The caller comes from cproxy's `X-Fish-User` / `X-Fish-Role`: a guest gets no catch
+  positions and always the trial view; only a signed-in `trial=0` gets the full view; an admin gets the longer lists.
+  `/river/photo/{imageId}` is one lake photo (`dbo.fn_lake_image_pic`), public and cached like `/fish/photo`
+  (ETag, 304); an unknown or non-positive id is a 404. Needs both functions in the database first (envfish-db
+  `script02_Funct.sql`, unit tests `unit_test@LakeViewerJson.sql`). 5 new `RiverControllerTest`s; `mvn -B test` 507 run, 0 failures.
+
 - 2026-12-19: **1.63.0 — `GET /api/v1/fish/list` and `/fish/list/search`, the website's species grid.** So
   `Editor/FishList.aspx` reads only docapi and runs no SQL Server query on a normal view (as WindshieldListCA,
   RscRiverList and Default.aspx). `/fish/list?type=` returns `{items:[{num, fish_name, fish_latin, fish_id,

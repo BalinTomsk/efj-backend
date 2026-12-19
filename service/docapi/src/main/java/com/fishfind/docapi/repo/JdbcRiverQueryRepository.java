@@ -279,6 +279,49 @@ public class JdbcRiverQueryRepository implements RiverQueryRepository {
         throw new RuntimeException("SQL river-map-points query failed for id " + lakeId, ex);
     }
 
+    /**
+     * The website river page's whole read (1.64.0): {@code dbo.fn_lake_viewer_json(lake, istrial, viewer, admin)}, one
+     * scalar. Parameters: lake, trial bit, viewer (or NULL), admin bit.
+     */
+    static final String VIEWER_SQL = "SET NOCOUNT ON; SELECT dbo.fn_lake_viewer_json(?, ?, ?, ?)";
+
+    /** One lake photo's bytes (1.64.0): {@code dbo.fn_lake_image_pic(imageId)}. */
+    static final String LAKE_PHOTO_SQL = "SET NOCOUNT ON; SELECT dbo.fn_lake_image_pic(?)";
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "viewerFallback")
+    public JsonNode viewer(String lakeId, boolean trial, String viewerId, boolean admin) {
+        List<String> rows = jdbc.query(VIEWER_SQL, ps -> {
+            ps.setString(1, lakeId);
+            ps.setBoolean(2, trial);
+            ps.setString(3, viewerId);
+            ps.setBoolean(4, admin);
+        }, (rs, i) -> rs.getString(1));
+        String json = rows.isEmpty() ? null : rows.get(0);
+        return json == null || json.isBlank() ? null : parse(json);
+    }
+
+    /** Circuit-breaker fallback for {@link #viewer}. */
+    @SuppressWarnings("unused")
+    public JsonNode viewerFallback(String lakeId, boolean trial, String viewerId, boolean admin, Throwable ex) {
+        throw new RuntimeException("SQL river-viewer query failed for id " + lakeId, ex);
+    }
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "lakePhotoFallback")
+    public byte[] lakePhoto(int imageId) {
+        List<byte[]> rows = jdbc.query(LAKE_PHOTO_SQL, ps -> ps.setInt(1, imageId), (rs, i) -> rs.getBytes(1));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** Circuit-breaker fallback for {@link #lakePhoto}. */
+    @SuppressWarnings("unused")
+    public byte[] lakePhotoFallback(int imageId, Throwable ex) {
+        throw new RuntimeException("SQL lake-photo query failed for image " + imageId, ex);
+    }
+
     @Override
     @Retry(name = "sqlRetry")
     @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "searchFallback")

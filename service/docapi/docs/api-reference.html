@@ -1522,6 +1522,30 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
 
     <div class="endpoint">
       <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/viewer/<span class="param">{guid}</span><span class="param">?trial=</span></span></div>
+        <span class="specimen-label">The website's river page in one call (docapi 1.64.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <table class="params">
+          <thead><tr><th>Parameter</th><th>Required</th><th>Notes</th></tr></thead>
+          <tbody><tr><td class="pname">trial</td><td>Optional</td><td><code>0</code> = a registered visitor&rsquo;s full view; anything else, or no signed-in user, is the trial view.</td></tr></tbody>
+        </table>
+        <p class="prose">Everything <code>Resources/wfRiverViewer.aspx</code> shows, so the page runs no SQL itself: <code>dbo.fn_lake_viewer_json</code> &mdash; <code>info</code> (the <code>fn_lake_view_info</code> XML document as text), <code>lake</code> (the <code>vw_lake</code> source/mouth row and <code>descript</code>), <code>has_regulations</code>, <code>through_river</code>, <code>through_lakes</code>, <code>catches</code> (positions the caller may see: none for a guest), <code>stations</code>, <code>images</code> (ids and credits; the bytes are <code>/river/photo/{imageId}</code>), <code>own_regulations</code>, <code>tributaries</code>, <code>close_by</code> and <code>fish</code> (each with its hover card, <code>preview_*</code>), under the SQL column names. The caller is <code>X-Fish-User</code> / <code>X-Fish-Role</code> as cproxy stamps them; an admin gets the longer lists. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/photo/<span class="param">{imageId}</span></span></div>
+        <span class="specimen-label">One lake photo (docapi 1.64.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">The bytes behind a <code>/river/viewer</code> <code>images[].lake_image_id</code> (<code>dbo.fn_lake_image_pic</code>). Public, <code>Cache-Control: public, max-age=604800</code>, ETag <code>"lake-&lt;id&gt;-&lt;length&gt;"</code>; a matching <code>If-None-Match</code> &rarr; <code>304</code>. Unknown or non-positive id &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/catches/<span class="param">{guid}</span><span class="param">?limit=</span></span></div>
         <span class="specimen-label">Recent catch logs of a water body (docapi 1.53.0, not deployed)</span>
       </div>
