@@ -1542,6 +1542,16 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
 
     <div class="endpoint">
       <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/regulations/<span class="param">{guid}</span></span></div>
+        <span class="specimen-label">The website's Regulations tab in one call (docapi 1.67.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">Everything <code>Resources/wfRiverViewRegulations.aspx</code> shows, so the page runs no SQL itself: <code>dbo.fn_lake_regulations_viewer_json</code> &mdash; <code>river</code> (the <code>fn_river_view_regulations</code> row, or <code>null</code>), <code>header</code> and <code>first_zone</code> (only when <code>river</code> is null: the <code>vw_lake</code> + <code>states</code> header and the first <code>fn_GetAllLakeZones</code> zone) and <code>rules</code> (<code>fn_lake_regulation_view_rules</code>, newest year first, then species), under the SQL column names. The same for every caller. <code>Cache-Control: no-store</code>. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/catch-photo/<span class="param">{memo}</span>/<span class="param">{photo}</span></span></div>
         <span class="specimen-label">One catch-log photo (docapi 1.66.0)</span>
       </div>

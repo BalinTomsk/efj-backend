@@ -746,6 +746,28 @@ public class RiverController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(document));
     }
 
+    /**
+     * Everything one view of the website's {@code Resources/wfRiverViewRegulations.aspx} (the Regulations tab) reads
+     * (1.67.0), so that page runs no SQL Server query: {@code dbo.fn_lake_regulations_viewer_json}, under the SQL column
+     * names the page used (see {@link RiverQueryRepository#regulations}). The same for every caller. Never cached
+     * ({@code Cache-Control: no-store}, and no copy here): Maximus asked for this page to read the database on every
+     * view. The GUID is validated before the repository is called.
+     *
+     * @param guid the water body's GUID (36-char, 32-hex or braced)
+     * @return the document in the response envelope
+     * @throws InvalidDocumentException  if {@code guid} is not a GUID (→ 400)
+     * @throws DocumentNotFoundException if no water body exists for the id (→ 404)
+     */
+    @GetMapping("/regulations/{guid}")
+    public ResponseEntity<ApiResponse<JsonNode>> regulations(@PathVariable String guid) {
+        String id = normalizeGuid(guid);
+        JsonNode document = queryRepository.regulations(id);
+        if (document == null) {
+            throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(document));
+    }
+
     /** How long a browser or proxy may keep a catch-log photo (1.66.0); a replaced photo gets a new id. */
     static final int CATCH_PHOTO_CACHE_DAYS = 1;
 
