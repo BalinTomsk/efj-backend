@@ -723,8 +723,9 @@ public class RiverController {
      * reads (1.66.0), so that page runs no SQL Server query: {@code dbo.fn_lake_fishing_viewer_json}, under the SQL
      * column names the page used (see {@link RiverQueryRepository#fishing}). The caller is {@value Caller#USER_HEADER} /
      * {@value ViewerRole#HEADER} as cproxy stamps them: a guest gets no positions, no private memos and one photo per
-     * memo; an admin gets every memo as editable. Never cached: the document depends on the caller and on likes and
-     * comments that change at any time. The GUID is validated before the repository is called.
+     * memo; an admin gets every memo as editable. Never cached ({@code Cache-Control: no-store}): the document depends
+     * on the caller and on likes and comments that change at any time. The GUID is validated before the repository is
+     * called.
      *
      * @param guid the water body's GUID (36-char, 32-hex or braced)
      * @return the document in the response envelope
@@ -732,7 +733,7 @@ public class RiverController {
      * @throws DocumentNotFoundException if no water body exists for the id (→ 404)
      */
     @GetMapping("/fishing/{guid}")
-    public ApiResponse<JsonNode> fishing(
+    public ResponseEntity<ApiResponse<JsonNode>> fishing(
             @PathVariable String guid,
             @RequestHeader(value = Caller.USER_HEADER, required = false) String user,
             @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
@@ -742,7 +743,7 @@ public class RiverController {
         if (document == null) {
             throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
         }
-        return ApiResponse.ok(document);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(document));
     }
 
     /** How long a browser or proxy may keep a catch-log photo (1.66.0); a replaced photo gets a new id. */

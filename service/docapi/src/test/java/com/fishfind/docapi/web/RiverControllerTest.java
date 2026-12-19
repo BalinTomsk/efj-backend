@@ -626,6 +626,8 @@ class RiverControllerTest {
         mockMvc.perform(get("/api/v1/river/fishing/0C61747E849C20C35BA42C626455A57A")
                         .header(Caller.USER_HEADER, VIEWER_USER).header(ViewerRole.HEADER, "user"))
                 .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.river.lake_name").value("Speed River"))
                 .andExpect(jsonPath("$.data.memos[0].catch_memo_id").value(FISHING_MEMO))
                 .andExpect(jsonPath("$.error").doesNotExist());

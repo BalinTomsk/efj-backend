@@ -9,7 +9,7 @@ Split out of `AGENTS.md` for readability. Newest entries first.
   `river` (the fn_river_view_fishing row), `has_regulations`, `pending_clone_id`, `memos` (fn_catch_memo_list newest
   catch first, each with `photos` without bytes, `comments` and the species' hover card `preview_*`), under the SQL
   column names. The caller comes from cproxy's `X-Fish-User` / `X-Fish-Role`; the visibility rules stay in the SQL
-  functions (a guest gets no positions, no private memos, one photo per memo; an admin every memo). Not cached.
+  functions (a guest gets no positions, no private memos, one photo per memo; an admin every memo). Answered `no-store`.
   `/river/catch-photo/{memo}/{photo}` is one catch photo (`dbo.fn_catch_memo_photo_handler`), public as the website
   always served it, cached a day with an ETag (304); a hidden or unknown photo is a 404, a malformed id a 400. Needs
   `dbo.fn_lake_fishing_viewer_json` in the database first (envfish-db `script02_Funct.sql`,
