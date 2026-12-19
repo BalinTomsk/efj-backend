@@ -166,6 +166,17 @@ public interface RiverQueryRepository {
     byte[] catchPhoto(String memoId, String photoId);
 
     /**
+     * Everything one view of the website's {@code Resources/wfRiverViewRegulations.aspx} (the Regulations tab) reads
+     * (1.67.0), so that page runs no SQL Server query: {@code dbo.fn_lake_regulations_viewer_json} -- {@code river}
+     * (the fn_river_view_regulations row, or null), {@code header} and {@code first_zone} (the page's fallback when that
+     * row is missing: vw_lake + states, the first fn_GetAllLakeZones zone) and {@code rules}
+     * (fn_lake_regulation_view_rules, newest year first), under the SQL column names. The same for every caller.
+     *
+     * @return the document, or {@code null} for an unknown water body
+     */
+    JsonNode regulations(String lakeId);
+
+    /**
      * Water-body lookup and ranking by any combination of criteria; every non-null one must match (AND).
      * Backed by {@code dbo.fn_river_search_json}. The caller validates and normalizes the inputs, and at
      * least one criterion ({@link RiverSearchCriteria#hasCriterion}) is set. Region, type, sort and paging

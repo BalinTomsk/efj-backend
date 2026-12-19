@@ -170,6 +170,11 @@ public class EnvMapRiverQueryRepository implements RiverQueryRepository {
     }
 
     @Override
+    public JsonNode regulations(String lakeId) {
+        return delegate.regulations(lakeId);
+    }
+
+    @Override
     public JsonNode search(RiverSearchCriteria criteria) {
         return delegate.search(criteria);
     }

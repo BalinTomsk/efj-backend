@@ -367,6 +367,26 @@ public class JdbcRiverQueryRepository implements RiverQueryRepository {
         throw new RuntimeException("SQL catch-photo query failed for memo " + memoId, ex);
     }
 
+    /**
+     * The website Regulations page's whole read (1.67.0): {@code dbo.fn_lake_regulations_viewer_json(lake)}, one scalar.
+     */
+    static final String REGULATIONS_SQL = "SET NOCOUNT ON; SELECT dbo.fn_lake_regulations_viewer_json(?)";
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "regulationsFallback")
+    public JsonNode regulations(String lakeId) {
+        List<String> rows = jdbc.query(REGULATIONS_SQL, ps -> ps.setString(1, lakeId), (rs, i) -> rs.getString(1));
+        String json = rows.isEmpty() ? null : rows.get(0);
+        return json == null || json.isBlank() ? null : parse(json);
+    }
+
+    /** Circuit-breaker fallback for {@link #regulations}. */
+    @SuppressWarnings("unused")
+    public JsonNode regulationsFallback(String lakeId, Throwable ex) {
+        throw new RuntimeException("SQL river-regulations query failed for id " + lakeId, ex);
+    }
+
     @Override
     @Retry(name = "sqlRetry")
     @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "searchFallback")
