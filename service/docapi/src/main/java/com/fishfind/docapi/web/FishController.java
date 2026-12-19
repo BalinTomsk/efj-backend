@@ -331,6 +331,47 @@ public class FishController extends AbstractDocumentController {
         return ApiResponse.ok(queryRepository.search(term));
     }
 
+    /**
+     * The website's species catalogue grid, {@code Editor/FishList.aspx} (1.63.0), so the page runs no SQL itself:
+     * {@code {items:[{num, fish_name, fish_latin, fish_id, has_image}]}} in name order, from
+     * {@code dbo.fn_fish_species_list_json}.
+     *
+     * @param type optional type bitmask (1 sport, 2 commercial, 4 invading, 8 aquarium; negative as the page sends
+     *             for "Unassigned"); missing or 0 means every species
+     * @return the grid rows in the response envelope
+     * @throws InvalidDocumentException if {@code type} is not an integer (→ 400, no SQL)
+     */
+    @GetMapping("/list")
+    public ApiResponse<JsonNode> speciesList(@RequestParam(required = false) String type) {
+        Integer fishType = null;
+        if (type != null && !type.isBlank()) {
+            try {
+                fishType = Integer.valueOf(type.trim());
+            } catch (NumberFormatException ex) {
+                throw new InvalidDocumentException("type must be an integer");
+            }
+        }
+        return ApiResponse.ok(queryRepository.speciesList(fishType));
+    }
+
+    /**
+     * That grid's search box (1.63.0): {@code dbo.SearchFishList} best match first, in the shape of
+     * {@link #speciesList}. Unlike {@link #search}, a blank term is allowed and matches every species, which is what
+     * the page's search button always did. The term is trimmed and capped at {@value #MAX_TERM} characters (the
+     * function's {@code varchar(64)}).
+     *
+     * @param q the search term; missing means blank
+     * @return the matching rows in the response envelope
+     */
+    @GetMapping("/list/search")
+    public ApiResponse<JsonNode> speciesSearch(@RequestParam(required = false) String q) {
+        String term = q == null ? "" : q.trim();
+        if (term.length() > MAX_TERM) {
+            term = term.substring(0, MAX_TERM);
+        }
+        return ApiResponse.ok(queryRepository.speciesSearch(term));
+    }
+
     /** Most codes or names one batch may ask for; beyond this the request is refused rather than cut. */
     static final int MAX_BATCH = 100;
 

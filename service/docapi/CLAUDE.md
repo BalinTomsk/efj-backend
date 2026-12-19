@@ -600,6 +600,8 @@ bean per profile.
 
 | Endpoint | SQL | Notes |
 |----------|-----|-------|
+| `GET /api/v1/fish/list?type=` | `SELECT dbo.fn_fish_species_list_json(?)` | 1.63.0: the website's `Editor/FishList.aspx` grid, `{items:[{num, fish_name, fish_latin, fish_id, has_image}]}` in name order; NULL type = every species; non-integer type ⇒ 400 with no SQL. |
+| `GET /api/v1/fish/list/search?q=` | `SELECT dbo.fn_fish_species_search_json(?)` | 1.63.0: that page's search box (`dbo.SearchFishList`), same shape; blank term allowed (= every species), trimmed + capped at 64. |
 | `GET /api/v1/fish/search?q=` | `SELECT fish_name, fish_latin, fish_id, irank FROM dbo.SearchFishList(?) ORDER BY irank ASC` | relevance-ranked species search over primary name / Latin / `alt_name` synonyms; `SearchFishList` is a TVF that normalizes the term itself (no LIKE-escaping in Java), `varchar(64)` so the term is trimmed+capped at 64; `FishSearchItem` = (fishId, name, latin, rank — lower is better, 0 = exact); blank/missing `q` ⇒ 400. Literal `/search` matched ahead of `/{id}`. |
 
 ### Fish Latin-name lookups (functions that already exist in `envfish-db`)

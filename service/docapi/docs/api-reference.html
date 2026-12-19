@@ -1046,6 +1046,44 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
 
     <div class="endpoint">
       <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/list<span class="param">?type=</span></span></div>
+        <span class="specimen-label">the website's species grid (1.63.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <table class="params">
+          <thead><tr><th>Parameter</th><th>Required</th><th>Notes</th></tr></thead>
+          <tbody><tr><td class="pname">type</td><td>Optional</td><td><code>fish_type</code> bitmask: 1 sport, 2 commercial, 4 invading, 8 aquarium (negative passed through). Missing or 0 → every species. Not an integer → 400, no SQL.</td></tr></tbody>
+        </table>
+        <p class="prose">What <code>Editor/FishList.aspx</code> shows, so the page runs no SQL itself: <code>dbo.fn_fish_species_list_json</code>, in name order. <code>has_image</code> = the species has a picture (the admin&rsquo;s &ordm; mark).</p>
+        <div class="example-grid">
+          <div class="example">
+            <div class="example-head"><span class="caption"><strong>Sport fish</strong></span><span class="status-code status-200">200</span></div>
+            <div class="example-body">
+              <div class="req-line"><span class="verb-inline">GET</span>/api/v1/fish/list?type=1</div>
+              <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button><span class="p">{</span> <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span> <span class="k">"items"</span><span class="p">:</span> <span class="p">[</span>
+    <span class="p">{</span><span class="k">"num"</span><span class="p">:</span> <span class="n">1</span><span class="p">,</span> <span class="k">"fish_name"</span><span class="p">:</span> <span class="s">"Bass, Largemouth"</span><span class="p">,</span> <span class="k">"fish_latin"</span><span class="p">:</span> <span class="s">"Micropterus salmoides"</span><span class="p">,</span> <span class="k">"fish_id"</span><span class="p">:</span> <span class="s">"…"</span><span class="p">,</span> <span class="k">"has_image"</span><span class="p">:</span> <span class="z">true</span><span class="p">}</span>
+  <span class="p">]</span> <span class="p">},</span> <span class="k">"error"</span><span class="p">:</span> <span class="z">null</span> <span class="p">}</span></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/list/search<span class="param">?q=</span></span></div>
+        <span class="specimen-label">the species grid's search box (1.63.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <table class="params">
+          <thead><tr><th>Parameter</th><th>Required</th><th>Notes</th></tr></thead>
+          <tbody><tr><td class="pname">q</td><td>Optional</td><td>Trimmed, capped at 64 chars. <code>dbo.SearchFishList</code>, best match first, same item keys as <code>/fish/list</code>. Blank/missing matches every species (not a 400, unlike <code>/fish/search</code>).</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/search<span class="param">?q=</span></span></div>
         <span class="specimen-label">relevance-ranked catalogue search</span>
       </div>
