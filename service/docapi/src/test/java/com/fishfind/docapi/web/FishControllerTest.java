@@ -167,6 +167,78 @@ class FishControllerTest {
         verify(queryRepository, never()).photo(eq("walleye"), anyInt());
     }
 
+    // ---- GET /list and /list/search: the website's Editor/FishList.aspx grid (1.63.0) ----
+
+    private static final String GRID =
+            "{\"items\":[{\"num\":1,\"fish_name\":\"Walleye\",\"fish_latin\":\"Sander vitreus\","
+            + "\"fish_id\":\"" + WALLEYE + "\",\"has_image\":true}]}";
+
+    @Test
+    void speciesListWithoutTypeAsksForEverySpecies() throws Exception {
+        when(queryRepository.speciesList(isNull())).thenReturn(objectMapper.readTree(GRID));
+
+        mockMvc.perform(get("/api/v1/fish/list"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].num").value(1))
+                .andExpect(jsonPath("$.data.items[0].fish_name").value("Walleye"))
+                .andExpect(jsonPath("$.data.items[0].has_image").value(true));
+        verify(queryRepository).speciesList(null);
+    }
+
+    @Test
+    void speciesListPassesTheTypeIncludingNegative() throws Exception {
+        when(queryRepository.speciesList(any())).thenReturn(objectMapper.readTree("{\"items\":[]}"));
+
+        mockMvc.perform(get("/api/v1/fish/list").param("type", "4")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/fish/list").param("type", "-1")).andExpect(status().isOk());
+        verify(queryRepository).speciesList(4);
+        verify(queryRepository).speciesList(-1);
+    }
+
+    @Test
+    void speciesListRejectsANonIntegerTypeWithoutSql() throws Exception {
+        mockMvc.perform(get("/api/v1/fish/list").param("type", "1;DROP"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+        verify(queryRepository, never()).speciesList(any());
+    }
+
+    @Test
+    void speciesListIsNotMistakenForASpeciesGuid() throws Exception {
+        when(queryRepository.speciesList(any())).thenReturn(objectMapper.readTree(GRID));
+
+        mockMvc.perform(get("/api/v1/fish/list")).andExpect(status().isOk());
+        verify(queryRepository, never()).info(any());
+    }
+
+    @Test
+    void speciesSearchTrimsAndPassesTheTerm() throws Exception {
+        when(queryRepository.speciesSearch("o'pike")).thenReturn(objectMapper.readTree(GRID));
+
+        mockMvc.perform(get("/api/v1/fish/list/search").param("q", "  o'pike "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].fish_id").value(WALLEYE));
+        verify(queryRepository).speciesSearch("o'pike");
+    }
+
+    @Test
+    void speciesSearchAllowsABlankTerm() throws Exception {
+        when(queryRepository.speciesSearch("")).thenReturn(objectMapper.readTree(GRID));
+
+        mockMvc.perform(get("/api/v1/fish/list/search")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/fish/list/search").param("q", "   ")).andExpect(status().isOk());
+        verify(queryRepository, org.mockito.Mockito.times(2)).speciesSearch("");
+    }
+
+    @Test
+    void speciesSearchCapsTheTermAt64Characters() throws Exception {
+        when(queryRepository.speciesSearch(anyString())).thenReturn(objectMapper.readTree("{\"items\":[]}"));
+        String longTerm = "a".repeat(80);
+
+        mockMvc.perform(get("/api/v1/fish/list/search").param("q", longTerm)).andExpect(status().isOk());
+        verify(queryRepository).speciesSearch("a".repeat(64));
+    }
+
     // ---- species-catalogue search (delegated to FishQueryRepository) ----
 
     @Test

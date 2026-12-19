@@ -2,6 +2,16 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-19: **1.63.0 — `GET /api/v1/fish/list` and `/fish/list/search`, the website's species grid.** So
+  `Editor/FishList.aspx` reads only docapi and runs no SQL Server query on a normal view (as WindshieldListCA,
+  RscRiverList and Default.aspx). `/fish/list?type=` returns `{items:[{num, fish_name, fish_latin, fish_id,
+  has_image}]}` from the new `dbo.fn_fish_species_list_json` (dbo.fn_get_fish_list_type + a `fish_image` EXISTS),
+  in name order; missing/0 type = every species, a non-integer type is a 400 with no SQL. `/fish/list/search?q=`
+  is the page's search box, `dbo.fn_fish_species_search_json` (`dbo.SearchFishList`), best match first; unlike
+  `/fish/search` a blank term is allowed and matches every species, as the page always did. The term is a bound
+  parameter now: the page used to splice it into the SQL text. Needs both functions in the database first
+  (envfish-db `script02_Funct.sql`, unit tests `unit_test@FishSpeciesListJson.sql`). 7 new `FishControllerTest`s.
+
 - 2026-12-18: **1.62.0 — the river-browse warm-up loads what RscRiverList actually opens on.** 1.60.0 warmed CA/ON and
   the first US state for rivers only, and on letter "A"; the page opens on "All" (letter `$`), page 0, for each of the
   site menu's five tiles (lakes 1, rivers 2, creeks 64, canals 128, reservoirs 8192). A cold `fn_river_list` for "All"

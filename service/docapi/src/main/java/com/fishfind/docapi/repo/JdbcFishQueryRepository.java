@@ -12,6 +12,7 @@ import io.github.resilience4j.retry.annotation.Retry;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementSetter;
 
+import java.sql.Types;
 import java.util.List;
 
 /**
@@ -73,6 +74,12 @@ public class JdbcFishQueryRepository implements FishQueryRepository {
      */
     static final String PHOTO_SQL =
             "SELECT dbo.fn_fish_image_handler(?, ?) FROM dbo.fn_fish_image_gallery(?) g WHERE g.fish_image_id = ?";
+
+    /** The website's species grid, {@code Editor/FishList.aspx} (docapi 1.63.0); a NULL type is every species. */
+    static final String SPECIES_LIST_SQL = "SELECT dbo.fn_fish_species_list_json(?)";
+
+    /** That grid's search box (docapi 1.63.0), {@code dbo.SearchFishList} best match first. */
+    static final String SPECIES_SEARCH_SQL = "SELECT dbo.fn_fish_species_search_json(?)";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -228,6 +235,38 @@ public class JdbcFishQueryRepository implements FishQueryRepository {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "speciesListFallback")
+    public JsonNode speciesList(Integer fishType) {
+        return queryItems(SPECIES_LIST_SQL, ps -> {
+            if (fishType == null) {
+                ps.setNull(1, Types.INTEGER);
+            } else {
+                ps.setInt(1, fishType);
+            }
+        });
+    }
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "speciesSearchFallback")
+    public JsonNode speciesSearch(String term) {
+        return queryItems(SPECIES_SEARCH_SQL, ps -> ps.setString(1, term == null ? "" : term));
+    }
+
+    /** A {@code {"items":[...]}} scalar; NULL or blank (the functions never return it) is an empty list. */
+    private JsonNode queryItems(String sql, PreparedStatementSetter binder) {
+        List<String> rows = jdbc.query(sql, binder, (rs, i) -> rs.getString(1));
+        String json = rows.isEmpty() ? null : rows.get(0);
+        if (json == null || json.isBlank()) {
+            ObjectNode empty = objectMapper.createObjectNode();
+            empty.putArray("items");
+            return empty;
+        }
+        return parseItem(json);
+    }
+
     /** A blank credit is left out (the columns are NOT NULL, so "none" is stored as ''). */
     private static void putTrimmed(ObjectNode item, String key, String value) {
         if (value == null || value.isBlank()) {
@@ -291,6 +330,18 @@ public class JdbcFishQueryRepository implements FishQueryRepository {
     public JsonNode waterBodiesFallback(String fishId, String country, String state, Integer locType,
                                         int minProbability, int limit, Throwable ex) {
         throw new RuntimeException("SQL fish water-bodies query failed for fish " + fishId, ex);
+    }
+
+    /** Circuit-breaker fallback for {@link #speciesList}. */
+    @SuppressWarnings("unused")
+    public JsonNode speciesListFallback(Integer fishType, Throwable ex) {
+        throw new RuntimeException("SQL species-list query failed for type " + fishType, ex);
+    }
+
+    /** Circuit-breaker fallback for {@link #speciesSearch}. */
+    @SuppressWarnings("unused")
+    public JsonNode speciesSearchFallback(String term, Throwable ex) {
+        throw new RuntimeException("SQL species-search query failed", ex);
     }
 
     /**
