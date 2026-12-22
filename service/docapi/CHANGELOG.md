@@ -2,6 +2,14 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-22: **1.68.1 — the ban check has its own circuit breaker, and its deadlocks are retried.** 534 calls of
+  `GET /api/v1/ip-block` failed between 2026-12-19 and 2026-12-22 as SQL Server deadlock victims (cause and fix:
+  envfish-db, `dbo.IsIpBanned` and `trg_UpdateGlobalConfig`). Each counted against the shared `sqlBreaker`, which
+  opened and refused 244 calls of other endpoints while the database was healthy. `JdbcIpBlockRepository` now uses
+  `ipBlockBreaker`, which ignores deadlocks (`ConcurrencyFailureException`), and its fallback moved to `@Retry`, so
+  `sqlRetry` sees the real exception. No API change; independent of the database fix, in either order.
+  Test-first: `IpBlockResilienceTest` (3 tests) failed, then passed.
+
 - 2026-12-22: **1.68.0 — `GET /api/v1/envmap/lake/{guid}/depth[?detail=&limit=]`, the depth contours of a lake.** For the
   map of `Resources/wfRiverViewer.aspx`: envmap's `GET /lake/{id}/depth` (envmap 0.6.0, MySQL
   `envmap.fn_lake_depth_geojson` over `lake_depth`) passed through as a GeoJSON FeatureCollection, shallowest first,

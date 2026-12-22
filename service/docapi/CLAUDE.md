@@ -856,6 +856,8 @@ Only SQL is guarded (no HTTP feeds, unlike `waterservice`):
   and `retryExceptionListMirrorsProduction` pins `application-test.yml` to the same list so the
   suite cannot exercise different retry semantics from production.
 - `sqlBreaker` — window 10, min 5 calls, 50% threshold, open 30s.
+- `ipBlockBreaker` (1.68.1) — same window, only for `JdbcIpBlockRepository`; ignores deadlocks. Never put the ban check
+  back on `sqlBreaker`: its failures closed the other SQL endpoints. Asserted by `IpBlockResilienceTest`.
 
 **TWO DATASOURCES — never let Spring pick the JdbcTemplate by accident.** docapi has a SQL Server
 datasource *and* a MySQL news datasource. `JdbcTemplateAutoConfiguration` is
