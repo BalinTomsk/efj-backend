@@ -2,6 +2,12 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-22: **1.68.0 — `GET /api/v1/envmap/lake/{guid}/depth[?detail=&limit=]`, the depth contours of a lake.** For the
+  map of `Resources/wfRiverViewer.aspx`: envmap's `GET /lake/{id}/depth` (envmap 0.6.0, MySQL
+  `envmap.fn_lake_depth_geojson` over `lake_depth`) passed through as a GeoJSON FeatureCollection, shallowest first,
+  each feature with `depthM`, `kind`, `year`. `detail` 1..100000, `limit` 1..2000, else 400 without calling envmap.
+  `Cache-Control: private, max-age=3600`, as the other layers. Deploy the function and envmap 0.6.0 first.
+
 - 2026-12-19: **1.67.0 — `GET /api/v1/river/regulations/{guid}`, the website's Regulations tab.** So
   `Resources/wfRiverViewRegulations.aspx` reads only docapi and runs no SQL Server query on a normal view (as the river,
   fish and Fishing pages). Returns the new `dbo.fn_lake_regulations_viewer_json` (one call for the page's up to four

@@ -455,6 +455,7 @@ body cap limits a file to about 5 MB.
 | Endpoint | envmap route | Notes |
 |----------|-----|-------|
 | `GET /envmap/lake/{guid}/shapes[?detail=]` | `GET /lake/{id}/shapes` | Contours (outline, river centre line) as a GeoJSON FeatureCollection, `features: []` when none. `Cache-Control: private, max-age=3600` |
+| `GET /envmap/lake/{guid}/depth[?detail=&limit=]` | `GET /lake/{id}/depth` | **1.68.0** — depth contours inside the lake outline, shallowest first: `{type, lakeId, source, yearFrom, yearTo, maxDepthM, truncated, features:[{properties:{id, depthM, kind, year}, geometry}]}`; `features: []` when none. Metres; the shoreline (0) is left out; one source per lake. `kind` `area` = a polygon of all water at least `depthM` deep. `detail` = steps across the lake to keep; `limit` 1..2000 (default 600), longest first. The Great Lakes answer no features and `truncated: true`. Cached 1 h |
 | `GET /envmap/shapes?bbox=w,s,e,n&zoom=[&limit=]` | `GET /shapes?west&south&east&north&zoom` | Contours crossing the box, no lake names (use `/map/shapes` for those). Cached 1 h |
 | `GET /envmap/lake/{guid}/barriers` | `GET /lake/{id}/barriers` | `{lakeId, waterfalls:[…], dams:[…]}`; each item has `barDeg`, the map symbol rotation (0..179, null = no shape within 1 km). Cached 1 h |
 | `GET /envmap/barriers?bbox=w,s,e,n[&limit=]` | `GET /barriers?…` | Dams and waterfalls as GeoJSON points. Cached 1 h |
