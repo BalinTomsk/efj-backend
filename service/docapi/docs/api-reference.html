@@ -1979,6 +1979,16 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
 
     <div class="endpoint">
       <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/envmap/lake/{guid}<span class="param">/depth?detail=&amp;limit=</span></span></div>
+        <span class="specimen-label">Depth contours of one lake (docapi 1.68.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">Depth isolines inside the lake outline as a GeoJSON FeatureCollection, shallowest first, with <code>source</code>, <code>yearFrom</code>, <code>yearTo</code>, <code>maxDepthM</code> (deepest contour returned) and <code>truncated</code>. Feature <code>properties: {id, depthM, kind, year}</code>; depth in metres; <code>kind</code> <code>line</code>, or <code>area</code> (a polygon of all water at least <code>depthM</code> deep). The shoreline (0&nbsp;m) is left out. <code>features: []</code> when the lake has none. <code>detail</code> 1..100000 = steps across the lake to keep; <code>limit</code> 1..2000 (default 600), longest first. The Great Lakes answer no features and <code>truncated: true</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/envmap/shapes<span class="param">?bbox=west,south,east,north&amp;zoom=&amp;limit=</span></span></div>
         <span class="specimen-label">Contours in a box</span>
       </div>

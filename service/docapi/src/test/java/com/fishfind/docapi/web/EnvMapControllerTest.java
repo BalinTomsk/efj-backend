@@ -57,6 +57,18 @@ class EnvMapControllerTest {
     }
 
     @Test
+    void lakeDepthNormalizesTheGuidPassesDetailAndLimitAndIsCachedForAnHour() throws Exception {
+        when(repository.lakeDepth(LAKE, 3000, 300))
+                .thenReturn(json("{\"type\":\"FeatureCollection\",\"maxDepthM\":12.8,\"features\":[]}"));
+
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/depth", "{" + LAKE.toUpperCase() + "}")
+                        .param("detail", "3000").param("limit", "300"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=3600, private"))
+                .andExpect(jsonPath("$.data.maxDepthM").value(12.8));
+    }
+
+    @Test
     void boxReadsUseTheMapBoxRules() throws Exception {
         when(repository.shapes(-80.0, 43.0, -79.0, 44.0, 10, null)).thenReturn(json("{\"features\":[]}"));
         when(repository.barriers(-80.0, 43.0, -79.0, 44.0, 20)).thenReturn(json("{\"features\":[1]}"));
@@ -71,6 +83,9 @@ class EnvMapControllerTest {
     void badInputIsA400WithoutCallingEnvmap() throws Exception {
         mockMvc.perform(get("/api/v1/envmap/lake/nope/shapes")).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/envmap/lake/{g}/shapes", LAKE).param("detail", "0")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/lake/nope/depth")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/depth", LAKE).param("detail", "0")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/envmap/lake/{g}/depth", LAKE).param("limit", "2001")).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/envmap/shapes").param("bbox", "-80,43,-70,44").param("zoom", "10"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/envmap/shapes").param("bbox", "-80,43,-79,44")).andExpect(status().isBadRequest());
