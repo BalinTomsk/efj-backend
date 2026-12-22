@@ -591,7 +591,8 @@ connection at all. `GET /api/v1/ip-block?ip=&cloud=` → `{"blocked":true|false}
 only), as the website's `BlockCloudProviderIps` setting picks. Each (ip, mode) answer is held **5 minutes** (5,000
 entries); a failure is not stored and is answered 500, which the website treats as "not blocked", as it treats a failed
 SQL check. An empty `ip` is never blocked and reads nothing; anything but an IPv4/IPv6 address is 400. The website also
-holds each answer 5 minutes, so a newly banned address is refused on these pages within about 10 minutes. No database
+holds each answer 5 minutes, so a newly banned address is refused on these pages within about 10 minutes. Since 1.68.1
+the call has its own `ipBlockBreaker` (not `sqlBreaker`) and a deadlock victim is retried once. No database
 change (the two functions are in envfish-db `script02_Funct.sql`).
 
 ### Home page — `/api/v1/home` (1.61.0)
@@ -1519,7 +1520,8 @@ resilience4j:
                     failure-rate-threshold: 50, wait-duration-in-open-state: 30s }
 ```
 
-Plus `csnewsBreaker` (1.44.0; same window as `sqlBreaker`, `ignore-exceptions: [InvalidDocumentException]`), used
+Plus `ipBlockBreaker` (1.68.1; same window, `ignore-exceptions: [ConcurrencyFailureException]`), used only by
+`JdbcIpBlockRepository`, whose fallback is on `@Retry` so that the retry sees the real exception. Plus `csnewsBreaker` (1.44.0; same window as `sqlBreaker`, `ignore-exceptions: [InvalidDocumentException]`), used
 programmatically by `CsNewsClient` for its calls to csnews-env. `envBreaker` (1.45.0, `EnvClient` → env_service) and
 `envmapBreaker` (1.46.0, `EnvMapClient` → envmap; also ignores `EnvMapConflictException`) are built the same way.
 
