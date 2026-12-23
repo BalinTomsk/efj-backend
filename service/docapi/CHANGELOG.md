@@ -2,6 +2,15 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-16: **1.58.0 (not deployed) — account deletion requests and content reports.** `POST /api/v1/account/deletion`
+  (`{"confirm": true}`: the caller's own account is disabled at once and queued for an administrator to erase within 30
+  days; `409 admin_account` for an administrator) and `POST /api/v1/report` (`{kind: comment|catch, id, reason?}`: queued
+  for an administrator, the item stays visible; `404`, `409 own_content`, `429 too_many_reports` after 20 a UTC day), both
+  signed-in only, for envfish-droid P4-04. Backed by new envfish-db `account_deletion` / `content_report` and their
+  procedures, which **must be applied before this version is deployed**. Completing a deletion and deciding a report
+  have no docapi route: the website's `Editor/Moderation.aspx` does both. `AccountSafetyRepository` (+ Jdbc / InMemory).
+  Tests: `AccountDeletionControllerTest` (5), `ContentReportControllerTest` (7).
+
 - 2026-12-08: **1.57.0 (not deployed) — comments on a water body.** New `RiverCommentController`:
   `GET /api/v1/river/comments/{guid}?limit=`, `POST /api/v1/river/comments/{guid}` (`{text}`) and
   `POST /api/v1/river/comments/{guid}/{commentId}/delete`, signed-in only, for the envfish-droid water-body page

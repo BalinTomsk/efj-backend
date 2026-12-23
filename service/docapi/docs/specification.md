@@ -507,6 +507,22 @@ sign_in_required`. A log that is not the caller's reads as `404`, never as someo
 | `POST` | `/api/v1/catch/{id}/photo?caption=&credit=` | 200 | Raw body `image/jpeg`, **since 1.43.0 also `image/png` / `image/webp`** (≤ 5,000,000 bytes). A JPEG (by its `FF D8 FF` signature) is stored as sent; PNG/WebP are decoded and re-encoded as JPEG at quality 0.9 on white (`CatchPhotoImage`, TwelveMonkeys WebP reader; > 40 Mpx refused); anything else ⇒ 400. Not the caller's ⇒ 404, locked ⇒ 403, a 4th photo ⇒ `409 too_many_photos`. `.addPhoto` → `dbo.sp_add_catch_memo_photo` (credit = photo author) → the log without any photo field (`CatchLogArgs.stripPhotos`), with `imageCount`. MCP tool `add_catch_log_photo` (mcp-env downloads the image and posts the bytes) |
 | `GET` | `/api/v1/catch/photo/{id}/{photoId}` | 200 | The JPEG of one of the caller's photos, `Cache-Control: private, max-age=86400`; not the author ⇒ 404 |
 
+### Account deletion and content reports — `/api/v1/account/deletion`, `/api/v1/report` (1.58.0)
+
+`AccountDeletionController` + `ContentReportController` on one `AccountSafetyRepository`
+(`InMemoryAccountSafetyRepository` default / `JdbcAccountSafetyRepository` jdbc), for envfish-droid P4-04.
+**Signed-in only** (`X-Fish-User`, else `401 sign_in_required`), `Cache-Control: no-store`. Both procedures answer a
+repeated call with the same result, so both writes are retried. Completing a deletion and removing a reported item are
+administrator actions on the website (`Editor/Moderation.aspx`); docapi has no route for either.
+
+| Verb | Path | Status | Notes |
+|------|------|--------|-------|
+| `POST` | `/api/v1/account/deletion` | 200 | JSON `{"confirm": true}` (anything else 400 before SQL). `EXEC dbo.sp_account_deletion_request` for the calling account only (no id in the request) ⇒ `{requested: true, completeWithinDays: 30}`. The account is soft-deleted at once, so the edges stop accepting its token; data is erased later by an administrator. Result `-2` (administrator) ⇒ `409 admin_account`; `-3` (no live account) ⇒ 401 |
+| `POST` | `/api/v1/report` | 200 | JSON `{kind: "comment" \| "catch", id, reason?}`; `id` = a `commentId` of `/river/comments` or a `catchLogId` of `/river/catches`; `reason` ≤ 500 characters. `EXEC dbo.sp_content_report_add` ⇒ `{reported: true}`, also when the same account already reported the item. `-3` (deleted, private or unknown) ⇒ 404; `-4` ⇒ `409 own_content`; `-1` (21st report of the UTC day) ⇒ `429 too_many_reports` |
+
+**Deploy order:** envfish-db's `account_deletion`, `content_report`, their four procedures, two functions and the guard
+in `sp_add_catch_memo` on the database first, confirmed from a fresh read of production, then this version.
+
 ### Water-body comments — `/api/v1/river/comments` (1.57.0)
 
 `RiverCommentController` + `RiverCommentRepository` (`InMemoryRiverCommentRepository` default /
