@@ -185,6 +185,31 @@ public class EnvRiverQueryRepository implements RiverQueryRepository {
     }
 
     @Override
+    public JsonNode viewer(String lakeId, boolean trial, String viewerId, boolean admin) {
+        return sql.viewer(lakeId, trial, viewerId, admin);
+    }
+
+    @Override
+    public byte[] lakePhoto(int imageId) {
+        return sql.lakePhoto(imageId);
+    }
+
+    @Override
+    public JsonNode fishing(String lakeId, String viewerId, boolean admin) {
+        return sql.fishing(lakeId, viewerId, admin);
+    }
+
+    @Override
+    public byte[] catchPhoto(String memoId, String photoId) {
+        return sql.catchPhoto(memoId, photoId);
+    }
+
+    @Override
+    public JsonNode regulations(String lakeId) {
+        return sql.regulations(lakeId);
+    }
+
+    @Override
     public JsonNode search(RiverSearchCriteria criteria) {
         return sql.search(criteria);
     }

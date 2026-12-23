@@ -15,8 +15,10 @@ import com.fishfind.docapi.service.ApiProblemException;
 import com.fishfind.docapi.service.DocumentNotFoundException;
 import com.fishfind.docapi.service.ApiProblemException;
 import com.fishfind.docapi.service.InvalidDocumentException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -653,6 +656,151 @@ public class RiverController {
         } catch (NumberFormatException ex) {
             return CATCHES_DEFAULT_LIMIT;
         }
+    }
+
+    /**
+     * Everything one view of the website's {@code Resources/wfRiverViewer.aspx} reads (1.64.0), so that page runs no SQL
+     * Server query: {@code dbo.fn_lake_viewer_json}, under the SQL column names the page used (see
+     * {@link RiverQueryRepository#viewer}). The caller is {@value Caller#USER_HEADER} / {@value ViewerRole#HEADER} as
+     * cproxy stamps them: a guest gets no catch positions and always the trial view, whatever {@code trial} says; an
+     * admin gets the longer tributary / close-by lists. The GUID is validated before the repository is called.
+     *
+     * @param guid  the water body's GUID (36-char, 32-hex or braced)
+     * @param trial {@code 0} for a registered visitor's full view; anything else (or missing) is the trial view
+     * @return the document in the response envelope
+     * @throws InvalidDocumentException  if {@code guid} is not a GUID (→ 400)
+     * @throws DocumentNotFoundException if no water body exists for the id (→ 404)
+     */
+    @GetMapping("/viewer/{guid}")
+    public ApiResponse<JsonNode> viewer(
+            @PathVariable String guid,
+            @RequestParam(required = false) String trial,
+            @RequestHeader(value = Caller.USER_HEADER, required = false) String user,
+            @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        String id = normalizeGuid(guid);
+        Caller caller = Caller.fromHeaders(role, user);
+        boolean isTrial = caller.userId() == null || !"0".equals(trial == null ? null : trial.trim());
+        JsonNode document = queryRepository.viewer(id, isTrial, caller.userId(), caller.role() == ViewerRole.ADMIN);
+        if (document == null) {
+            throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
+        }
+        return ApiResponse.ok(document);
+    }
+
+    /** How long a browser or proxy may keep a lake photo (1.64.0); a changed photo gets a new id. */
+    static final int LAKE_PHOTO_CACHE_DAYS = 7;
+
+    /**
+     * One lake photo, the bytes behind a {@code /viewer/{guid}} {@code images[].lake_image_id} (1.64.0):
+     * {@code dbo.fn_lake_image_pic}. Public, as the website's image handler always served lake photos; cached like
+     * {@code /fish/photo}: public {@code max-age}, an ETag of {@code "lake-<id>-<length>"}, {@code If-None-Match}
+     * answered with 304.
+     *
+     * @return 200 with the image, 304, or 404 when no photo has that id
+     */
+    @GetMapping(value = "/photo/{imageId}", produces = MediaType.ALL_VALUE)
+    public ResponseEntity<byte[]> lakePhoto(@PathVariable int imageId,
+                                            @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
+        byte[] bytes = imageId < 1 ? null : queryRepository.lakePhoto(imageId);
+        if (bytes == null || bytes.length == 0) {
+            return ResponseEntity.notFound().build();
+        }
+        String etag = "\"lake-" + imageId + "-" + bytes.length + "\"";
+        CacheControl cache = CacheControl.maxAge(Duration.ofDays(LAKE_PHOTO_CACHE_DAYS)).cachePublic();
+        if (ifNoneMatch != null && ifNoneMatch.contains(etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).cacheControl(cache).build();
+        }
+        return ResponseEntity.ok()
+                .eTag(etag)
+                .cacheControl(cache)
+                .contentType(MediaType.parseMediaType(NewsController.sniffContentType(bytes)))
+                .contentLength(bytes.length)
+                .body(bytes);
+    }
+
+    /**
+     * Everything one view of the website's {@code Resources/wfRiverViewFishing.aspx} (the Fishing tab and its Catch Log)
+     * reads (1.66.0), so that page runs no SQL Server query: {@code dbo.fn_lake_fishing_viewer_json}, under the SQL
+     * column names the page used (see {@link RiverQueryRepository#fishing}). The caller is {@value Caller#USER_HEADER} /
+     * {@value ViewerRole#HEADER} as cproxy stamps them: a guest gets no positions, no private memos and one photo per
+     * memo; an admin gets every memo as editable. Never cached ({@code Cache-Control: no-store}): the document depends
+     * on the caller and on likes and comments that change at any time. The GUID is validated before the repository is
+     * called.
+     *
+     * @param guid the water body's GUID (36-char, 32-hex or braced)
+     * @return the document in the response envelope
+     * @throws InvalidDocumentException  if {@code guid} is not a GUID (→ 400)
+     * @throws DocumentNotFoundException if no water body exists for the id (→ 404)
+     */
+    @GetMapping("/fishing/{guid}")
+    public ResponseEntity<ApiResponse<JsonNode>> fishing(
+            @PathVariable String guid,
+            @RequestHeader(value = Caller.USER_HEADER, required = false) String user,
+            @RequestHeader(value = ViewerRole.HEADER, required = false) String role) {
+        String id = normalizeGuid(guid);
+        Caller caller = Caller.fromHeaders(role, user);
+        JsonNode document = queryRepository.fishing(id, caller.userId(), caller.role() == ViewerRole.ADMIN);
+        if (document == null) {
+            throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(document));
+    }
+
+    /**
+     * Everything one view of the website's {@code Resources/wfRiverViewRegulations.aspx} (the Regulations tab) reads
+     * (1.67.0), so that page runs no SQL Server query: {@code dbo.fn_lake_regulations_viewer_json}, under the SQL column
+     * names the page used (see {@link RiverQueryRepository#regulations}). The same for every caller. Never cached
+     * ({@code Cache-Control: no-store}, and no copy here): Maximus asked for this page to read the database on every
+     * view. The GUID is validated before the repository is called.
+     *
+     * @param guid the water body's GUID (36-char, 32-hex or braced)
+     * @return the document in the response envelope
+     * @throws InvalidDocumentException  if {@code guid} is not a GUID (→ 400)
+     * @throws DocumentNotFoundException if no water body exists for the id (→ 404)
+     */
+    @GetMapping("/regulations/{guid}")
+    public ResponseEntity<ApiResponse<JsonNode>> regulations(@PathVariable String guid) {
+        String id = normalizeGuid(guid);
+        JsonNode document = queryRepository.regulations(id);
+        if (document == null) {
+            throw new DocumentNotFoundException(DocumentType.WATERBODY, id);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(document));
+    }
+
+    /** How long a browser or proxy may keep a catch-log photo (1.66.0); a replaced photo gets a new id. */
+    static final int CATCH_PHOTO_CACHE_DAYS = 1;
+
+    /**
+     * One catch-log photo, the bytes behind a {@code /fishing/{guid}} {@code memos[].photos[].catch_memo_photo_id}
+     * (1.66.0): {@code dbo.fn_catch_memo_photo_handler}. Public, as the website's image handler always served catch
+     * photos (only positions are gated; the unguessable memo GUID is the gate); a hidden photo is a 404. Cached for a
+     * day with an ETag of {@code "catch-<photo>-<length>"}, {@code If-None-Match} answered with 304: a photo hidden
+     * later may stay in a browser cache for that day, as with the old handler's browser cache.
+     *
+     * @return 200 with the image, 304, or 404 when the memo has no visible photo with that id
+     * @throws InvalidDocumentException if either id is not a GUID (→ 400)
+     */
+    @GetMapping(value = "/catch-photo/{memo}/{photo}", produces = MediaType.ALL_VALUE)
+    public ResponseEntity<byte[]> catchPhoto(@PathVariable String memo, @PathVariable String photo,
+                                             @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
+        String memoId = normalizeGuid(memo);
+        String photoId = normalizeGuid(photo);
+        byte[] bytes = queryRepository.catchPhoto(memoId, photoId);
+        if (bytes == null || bytes.length == 0) {
+            return ResponseEntity.notFound().build();
+        }
+        String etag = "\"catch-" + photoId + "-" + bytes.length + "\"";
+        CacheControl cache = CacheControl.maxAge(Duration.ofDays(CATCH_PHOTO_CACHE_DAYS)).cachePublic();
+        if (ifNoneMatch != null && ifNoneMatch.contains(etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).cacheControl(cache).build();
+        }
+        return ResponseEntity.ok()
+                .eTag(etag)
+                .cacheControl(cache)
+                .contentType(MediaType.parseMediaType(NewsController.sniffContentType(bytes)))
+                .contentLength(bytes.length)
+                .body(bytes);
     }
 
     /**

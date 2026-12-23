@@ -29,7 +29,8 @@ import java.util.regex.Pattern;
  * {@code /api/v1/envmap/*} (frontend → cproxy → docapi → envmap).
  * <ul>
  *   <li>River viewer ({@code Resources/wfRiverViewer.aspx}): {@code GET /lake/{guid}/shapes[?detail=]} (contours:
- *       outline, river centre line), {@code GET /shapes?bbox=&zoom=[&limit=]}, {@code GET /lake/{guid}/barriers} (dams,
+ *       outline, river centre line), {@code GET /lake/{guid}/depth[?detail=&limit=]} (depth contours, 1.68.0),
+ *       {@code GET /shapes?bbox=&zoom=[&limit=]}, {@code GET /lake/{guid}/barriers} (dams,
  *       waterfalls), {@code GET /barriers?bbox=[&limit=]}. {@code Cache-Control: private, max-age=3600}.</li>
  *   <li>Lake "Maps" editor ({@code Editor/LakeMap.aspx}): {@code GET /lake/{guid}/maps}, {@code GET …/maps/{id}},
  *       {@code GET …/maps/{id}/file}, {@code POST /lake/{guid}/maps} (create), {@code PATCH …/maps/{id}} (update),
@@ -82,6 +83,15 @@ public class EnvMapController {
         String lake = RiverController.normalizeGuid(guid);
         Integer d = optionalInt(detail, "detail", 1, MAX_DETAIL);
         return cached(repository.lakeShapes(lake, d));
+    }
+
+    @GetMapping("/lake/{guid}/depth")
+    public ResponseEntity<ApiResponse<JsonNode>> lakeDepth(@PathVariable String guid,
+                                                           @RequestParam(required = false) String detail,
+                                                           @RequestParam(required = false) String limit) {
+        String lake = RiverController.normalizeGuid(guid);
+        Integer d = optionalInt(detail, "detail", 1, MAX_DETAIL);
+        return cached(repository.lakeDepth(lake, d, optionalInt(limit, "limit", 1, MAX_LIMIT)));
     }
 
     @GetMapping("/shapes")

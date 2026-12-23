@@ -88,6 +88,9 @@ already exists in `envfish-db`; see [Data access](#data-access)):
 
 | Verb | Path | Success status | Response `data` |
 |------|------|----------------|-----------------|
+| `GET` | `/api/v1/fish/viewer/{guid}` | 200 | **1.65.0** — the website's fish page (`Resources/wfFishViewer.aspx`) in one call: `dbo.fn_fish_viewer_json(@fish)` → `{ general (fn_edit_fish_general), images (fn_fish_image_gallery, newest first, no bytes), has_document, habitat (fn_read_fish_edit_list row), zoo (vw_read_fish_zoo), spawn (vw_read_fish_spawn), spawn_detail (fn_fish_spawn), food (vw_editor_fish_food) }`, SQL column names; same for every caller; `Cache-Control: no-store`, no in-memory cache. Malformed guid ⇒ 400 before SQL; unknown ⇒ 404 |
+| `GET` | `/api/v1/fish/list?type=` | 200 | **1.63.0** — the website's species grid (`Editor/FishList.aspx`): `dbo.fn_fish_species_list_json(@type)` → `{ items:[{ num, fish_name, fish_latin, fish_id, has_image }] }` in name order. `type` = fish_type bitmask (1 sport, 2 commercial, 4 invading, 8 aquarium; negative passed through); missing/0 ⇒ every species; non-integer ⇒ 400 with no SQL |
+| `GET` | `/api/v1/fish/list/search?q=` | 200 | **1.63.0** — that grid's search box: `dbo.fn_fish_species_search_json(@q)` (`dbo.SearchFishList`), best match first, same item keys. Trimmed, capped at 64 chars; blank/missing `q` matches every species (not a 400, unlike `/fish/search`) |
 | `GET` | `/api/v1/fish/search?q=` | 200 | `{ items:[{ fishId, name, latin, rank }], total, query }` (best match first; blank/missing `q` ⇒ 400) |
 | `GET` | `/api/v1/fish/page/{guid}?waters=` | 200 | **1.32.0** (envfish-droid P0-09). The app's fish page in one call: `{ fish, photos, waters, news }` — `fish` is the `/fish/{guid}` document; `photos` = `[{ imageId, isDefault, male, juvenile, author, source, link, label, url }]`, default picture first (`fn_fish_image_gallery` + `fn_edit_fish_general` + `fn_fish_image_info`, no bytes), `url` = `/api/v1/fish/photo/{guid}/{imageId}`; `waters` = `fn_fish_water_bodies_json` `{ total, limit, items }`, highest probability first, `waters` default 20, cap 50; `news` = `/news/fish/{guid}` with limit 5, or `null` if MySQL fails (the page still answers). Non-GUID ⇒ 400 before SQL; unknown species ⇒ 404. No new DB object |
 | `GET` | `/api/v1/fish/photo/{guid}/{imageId}` | 200 | **1.32.0.** One photo's raw bytes (`fn_fish_image_handler`, joined to `fn_fish_image_gallery` so an id that is not this species' is a 404 instead of the function's newest-picture fallback). Content type sniffed; `Cache-Control: public, max-age=604800`; ETag `"<guid>-<imageId>-<length>"`; `If-None-Match` ⇒ 304. Non-GUID ⇒ 400 before SQL |
@@ -120,6 +123,11 @@ already exists in `envfish-db`; see [Data access](#data-access)):
 | `GET` | `/api/v1/river/mouth/{guid}` | 200 | the Mouth-tab document, same shape as `source` under a `mouths` key; 404 if the guid is unknown |
 | `GET` | `/api/v1/river/weather/{guid}` | 200 | **1.35.0** (envfish-droid P1-12). The Weather tab of the website's water-body page (`wfRiverViewWeather.aspx`): `{ guid, lakeName, stations:[{sid, mli, lat, lon, locName, science, weather}] }` — every monitoring station of the water body (`vWaterStation.lakeId`), `science` = its latest reading, `weather` = today's forecast (each null when none), in the shape of `dbo.fn_lake_weather_json`; from env_service since 1.45.0 (`EnvRiverQueryRepository`), the SQL Server read removed in 1.45.1. Empty `stations` when the water body has none; malformed guid ⇒ 400 before SQL; unknown ⇒ 404 |
 | `GET` | `/api/v1/river/mappoints/{guid}` | 200 | **1.38.0** (envfish-droid P1-16). The website river map's personal layers: `{ guid, lakeName, spots:[{lat, lon}], catches:[{catchLogId, fishId, species, title, catchDate, lat, lon, mine}] }` — `dbo.Spot` rows and the catch logs with a position that `dbo.fn_catch_memo_list` shows the caller (`X-Fish-User` / `X-Fish-Role`; without a user no catch has a position, so `catches` is empty). Empty arrays when none; malformed guid ⇒ 400 before SQL; unknown ⇒ 404 |
+| `GET` | `/api/v1/river/fishing/{guid}` | 200 | **1.66.0** — the website's Fishing tab (`Resources/wfRiverViewFishing.aspx`) in one call: `dbo.fn_lake_fishing_viewer_json(@lake, @viewer, @admin)` → `{ river (fn_river_view_fishing row), has_regulations, pending_clone_id, memos:[fn_catch_memo_list row + photos (no bytes) + comments + preview_*] }`, SQL column names, newest catch first, `Cache-Control: no-store`. Caller from `X-Fish-User` / `X-Fish-Role`; the SQL functions apply the guest rules (no positions, no private memos, one photo per memo). Malformed guid ⇒ 400 before SQL; unknown ⇒ 404 |
+| `GET` | `/api/v1/river/regulations/{guid}` | 200 | **1.67.0** — the website's Regulations tab (`Resources/wfRiverViewRegulations.aspx`) in one call: `dbo.fn_lake_regulations_viewer_json(@lake)` → `{ river (fn_river_view_regulations row or null), header + first_zone (only when river is null: vw_lake + states, first fn_GetAllLakeZones zone), rules:[fn_lake_regulation_view_rules, newest year first] }`, SQL column names, the same for every caller, `Cache-Control: no-store`. Malformed guid ⇒ 400 before SQL; unknown ⇒ 404 |
+| `GET` | `/api/v1/river/catch-photo/{memo}/{photo}` | 200 | **1.66.0** — one catch-log photo, `dbo.fn_catch_memo_photo_handler(@memo, @photo)`; public `max-age` 1 day, ETag `"catch-<photo>-<length>"`, `If-None-Match` ⇒ 304; hidden or unknown ⇒ 404; malformed id ⇒ 400 |
+| `GET` | `/api/v1/river/viewer/{guid}?trial=` | 200 | **1.64.0** — the website's river page (`Resources/wfRiverViewer.aspx`) in one call: `dbo.fn_lake_viewer_json(@lake, @istrial, @viewer, @admin)` → `{ info (fn_lake_view_info XML text), lake (vw_lake source_*/mouth_* + descript), has_regulations, through_river, through_lakes, catches, stations, images (no bytes), own_regulations, tributaries, close_by, fish (with preview_*) }`, SQL column names. Caller from `X-Fish-User` / `X-Fish-Role`: no user ⇒ trial view and no catch positions; `trial=0` with a user ⇒ full view; admin ⇒ 256-row lists. Malformed guid ⇒ 400 before SQL; unknown ⇒ 404 |
+| `GET` | `/api/v1/river/photo/{imageId}` | 200 | **1.64.0** — one lake photo, `dbo.fn_lake_image_pic(@id)`; public `max-age` 7 days, ETag `"lake-<id>-<length>"`, `If-None-Match` ⇒ 304; unknown or non-positive id ⇒ 404 |
 | `GET` | `/api/v1/river/catches/{guid}?limit=` | 200 | **1.53.0** (envfish-droid P4-01, "Recent catches"). The catch logs of one water body that the caller may see, newest catch first: `{ guid, lakeName, limit, catches:[{catchLogId, fishId, species, catchDate, weight, weightUnit, length, lengthUnit, released, angler, private, mine}] }`. Inline JDBC over `dbo.fn_catch_memo_list(@lake, @viewer, @admin)` (the website Fishing page's rule: public logs with a catch date or a visible photo, the caller's own incl. private ones, every log for an admin); no new SQL object. Deliberately narrow: no position, notes, bait, weather or photos; `angler` = the log's `catch_memo_angler`, else the account's `userName`, each dropped (null) when it contains `@`, since early Google sign-ins stored the email there. `limit` default 20, cap 50, garbage ⇒ default. Signed-in only: no `X-Fish-User` ⇒ 401 `sign_in_required` before any SQL; malformed guid ⇒ 400 before SQL; unknown ⇒ 404; none ⇒ empty `catches`. Making a log public or private is `PATCH /catch/{id}` `{"private": false|true}` (1.43.0) |
 | `GET` | `/api/v1/river/tributaries/{guid}?limit=` | 200 | `{ guid, lakeName, total, limit, tributaries:[{lakeId, lakeName, altName, frenchName, locType, CGNDB, CGNDM, link, lat, lon, country, state}] }` — the water bodies flowing in, by name; empty `tributaries` when none; 400 on a malformed guid (before any SQL), 404 if the guid is unknown (1.22.0) |
 | `GET` | `/api/v1/river/barriers/{guid}` | 200 | `{ guid, lakeName, waterfalls:[...], dams:[...] }`, each item `{id, name, type, CGNDB, chnFeatureId, cabdId, lat, lon, province, linkMethod, linkDistanceM, barDeg}`, named first; empty arrays when none; `barDeg` (1.48.0) is the map symbol rotation, 0..179 CSS clockwise, null = no shape within 1 km (envmap's copy of `fn_lake_barrier_map.bar_deg`); 400 on a malformed guid (before any SQL), 404 if the guid is unknown (1.24.0) |
@@ -447,6 +455,7 @@ body cap limits a file to about 5 MB.
 | Endpoint | envmap route | Notes |
 |----------|-----|-------|
 | `GET /envmap/lake/{guid}/shapes[?detail=]` | `GET /lake/{id}/shapes` | Contours (outline, river centre line) as a GeoJSON FeatureCollection, `features: []` when none. `Cache-Control: private, max-age=3600` |
+| `GET /envmap/lake/{guid}/depth[?detail=&limit=]` | `GET /lake/{id}/depth` | **1.68.0** — depth contours inside the lake outline, shallowest first: `{type, lakeId, source, yearFrom, yearTo, maxDepthM, truncated, features:[{properties:{id, depthM, kind, year}, geometry}]}`; `features: []` when none. Metres; the shoreline (0) is left out; one source per lake. `kind` `area` = a polygon of all water at least `depthM` deep. `detail` = steps across the lake to keep; `limit` 1..2000 (default 600), longest first. The Great Lakes answer no features and `truncated: true`. Cached 1 h |
 | `GET /envmap/shapes?bbox=w,s,e,n&zoom=[&limit=]` | `GET /shapes?west&south&east&north&zoom` | Contours crossing the box, no lake names (use `/map/shapes` for those). Cached 1 h |
 | `GET /envmap/lake/{guid}/barriers` | `GET /lake/{id}/barriers` | `{lakeId, waterfalls:[…], dams:[…]}`; each item has `barDeg`, the map symbol rotation (0..179, null = no shape within 1 km). Cached 1 h |
 | `GET /envmap/barriers?bbox=w,s,e,n[&limit=]` | `GET /barriers?…` | Dams and waterfalls as GeoJSON points. Cached 1 h |
@@ -507,7 +516,7 @@ sign_in_required`. A log that is not the caller's reads as `404`, never as someo
 | `POST` | `/api/v1/catch/{id}/photo?caption=&credit=` | 200 | Raw body `image/jpeg`, **since 1.43.0 also `image/png` / `image/webp`** (≤ 5,000,000 bytes). A JPEG (by its `FF D8 FF` signature) is stored as sent; PNG/WebP are decoded and re-encoded as JPEG at quality 0.9 on white (`CatchPhotoImage`, TwelveMonkeys WebP reader; > 40 Mpx refused); anything else ⇒ 400. Not the caller's ⇒ 404, locked ⇒ 403, a 4th photo ⇒ `409 too_many_photos`. `.addPhoto` → `dbo.sp_add_catch_memo_photo` (credit = photo author) → the log without any photo field (`CatchLogArgs.stripPhotos`), with `imageCount`. MCP tool `add_catch_log_photo` (mcp-env downloads the image and posts the bytes) |
 | `GET` | `/api/v1/catch/photo/{id}/{photoId}` | 200 | The JPEG of one of the caller's photos, `Cache-Control: private, max-age=86400`; not the author ⇒ 404 |
 
-### Account deletion and content reports — `/api/v1/account/deletion`, `/api/v1/report` (1.58.0)
+### Account deletion and content reports — `/api/v1/account/deletion`, `/api/v1/report` (1.69.0)
 
 `AccountDeletionController` + `ContentReportController` on one `AccountSafetyRepository`
 (`InMemoryAccountSafetyRepository` default / `JdbcAccountSafetyRepository` jdbc), for envfish-droid P4-04.
@@ -541,6 +550,85 @@ cached (`Cache-Control: no-store`); the GUIDs are validated before any SQL.
 **Deploy order:** the envfish-db objects (`lake_comment`, `fn_lake_comment_list_json`, `sp_lake_comment_add`,
 `sp_lake_comment_delete`, and `sp_MergeLakes` with its new line) on the database first, confirmed from a fresh
 connection: a missing object opens the shared `sqlBreaker` for every SQL endpoint.
+
+### Water list — `/api/v1/river/list` (1.58.0)
+
+`WaterListController` + `WaterListQueryRepository` (`InMemoryWaterListQueryRepository` default /
+`JdbcWaterListQueryRepository` jdbc, behind `CachingWaterListQueryRepository`): the water list of the website's
+`Editor/WindshieldListCA.aspx`, so that page reads **nothing** from SQL Server — it calls these through cproxy (a plain
+`GET /api/…`, no cproxy change) and docapi answers from memory. **The list is stable, so documents never expire**
+(1.58.1; 1.58.0 held them 10 minutes): once a key is loaded, switching between CA and US, states, types or letters is
+served from memory until docapi restarts (`TtlLru` LRU bounds only: 2,000 grid pages, 500 letter bars, 200 searches,
+200 near boxes). The last-edited link alone is held **1 minute**. SQL Server is read only for a key never seen, and a
+`null` is never stored. Since 1.58.2 `WaterListWarmup` fills the cache at startup (one background thread, one query at
+a time) for CA/ON and US/NY lakes: the A-Z bar and page 1 of every letter, so the first visitor after a restart is
+not kept waiting (`docapi.waterlist.warmup=false` turns it off). Every argument is validated before the repository is called
+(400 `invalid_document`, never a SQL error on the shared `sqlBreaker`); an empty list is an answer, never a 404. Each
+function wraps the object the page used to query (envfish-db `script02_Funct.sql`, `unit_test@WaterList.sql`, 6 tests),
+so the rows are unchanged. Items carry the SQL names: `num, lake_name, alt_name, source_name, mouth_name, lake_id,
+isFish, isWell, source_lat, source_lon, mouth_lat, mouth_lon, country, state, CGNDB, CGNDM, source_loc, mouth_loc`.
+
+| Endpoint | SQL | Notes |
+|----------|-----|-------|
+| `GET /river/list?country=&state=&locType=&letter=&page=` | `SELECT dbo.fn_water_list_json(?, ?, ?, ?, ?)` | One 25-row page of `dbo.fn_river_list(state, country, locType, letter, 0, 0, page)` — unfished, unmonitored water bodies of one type in a state: `{items:[…]}`, `[]` past the last row. `country`/`state` two letters (default CA/ON, upper-cased), `locType` 1..65535 (default 1), `page` 0..1000 (default 0). `letter`: only its first character counts, as in the function's `nchar(1)` (so the page's "All" means "A"); a letter, digit, `#` or `$` (every letter); missing = only the digit rows. The page asks for `page=1` (rows 26–50), as it always did |
+| `GET /river/list/letters?country=&state=&locType=` | `SELECT dbo.fn_water_list_letters_json(?, ?, ?)` | The A-Z bar: `{letters:["A","B",…]}`, the distinct `dbo.lake.symbol` values of `dbo.fn_river_sym(state, country, locType, '$', 0, 0)`, sorted. Same argument rules |
+| `GET /river/list/search?q=` | `SELECT dbo.fn_water_list_search_json(?)` | The search box: `dbo.SearchLakeList(q)` (name / alt / French name, GUID or secondary id, CGNDB / CGNDM / state id), best rank first, `num` by name/country/state/position. `q` trimmed, 1–128 characters (else 400). The cache key is the lower-cased term (the match is case-insensitive and nothing echoes it). Not the same as `/river/search`, which matches each criterion separately |
+| `GET /river/list/near?lat=&lon=&radius=` | `SELECT dbo.fn_water_list_near_json(?, ?, ?)` | Water bodies whose source (else mouth) point is within `radius` km, nearest first, items with `dist_km` (haversine). `lat` −90..90 and `lon` −180..180 required, rounded to 1e-5°; `radius` > 0 and ≤ 500, default 20. Was an inline `dbo.vw_lake` query in the page |
+| `GET /river/list/latest` | `SELECT dbo.fn_lake_last_edited_json()` | The admin "last lake" link: `{lakeId}` (lower case; `null` when there is no water body). Held 1 minute |
+
+**Deploy order:** the five envfish-db functions on docapi's database first, confirmed from a fresh connection (a
+missing object opens the shared `sqlBreaker` for every SQL endpoint), then docapi 1.58.0, then the frontend page.
+
+
+#### River browse list — `/river/list/browse`, `/browse/letters`, `/states` (1.60.0)
+
+The same controller, repository and cache serve the website's public `Resources/RscRiverList.aspx`, so that page reads
+nothing from SQL Server either. **No database change:** `JdbcWaterListQueryRepository` runs the very table-valued
+functions the page queried itself (`dbo.fn_river_list`, `dbo.fn_river_sym`, `dbo.fn_resource_state`, argument order
+unchanged) wrapped in `FOR JSON` in its own SQL. Cached with no expiry like the rest of the list (LRU: 4,000 grid
+pages, 2,000 letter bars, 50 state lists). `WaterListWarmup.warmBrowse` loads at startup, after the water list: the CA
+and US state lists and, for CA/ON and US/(first state listed), each site-menu tile (`locType` 1, 2, 64, 128, 8192)
+with no filters: the A-Z bar and page 0 of "All" (letter `$`), which is what the page opens on (1.62.0; 1.60.0 warmed
+rivers on "A" only, and a cold "All" grid takes 7-15 s). Note: an admin's edit (the `reviewed` mark, the fish flags) shows on this list after docapi restarts.
+
+| Endpoint | SQL | Notes |
+|----------|-----|-------|
+| `GET /river/list/browse?country=&state=&locType=&letter=&monitor=&fish=&page=` | `SELECT (SELECT … FROM dbo.fn_river_list(?, ?, ?, ?, ?, ?, ?) ORDER BY num FOR JSON PATH, INCLUDE_NULL_VALUES)` | One 25-row page: `{items:[…]}`, `[]` past the last row. Items: `num, lake_name, alt_name, description, source_name, mouth_name, lake_id` (lower case, as the page showed it), `isFish, isWell, noFish, source_lat, source_lon, country, state, guidloc, reviewed, itg` (`itg` = total rows, for the pager). `monitor`/`fish` 0 or 1 (default 0), `page` 0..100000 (default 0); the other arguments as `/river/list` |
+| `GET /river/list/browse/letters?country=&state=&locType=&monitor=&fish=` | `SELECT (SELECT DISTINCT symbol FROM dbo.fn_river_sym(?, ?, ?, N'$', ?, ?) WHERE symbol IS NOT NULL ORDER BY symbol FOR JSON PATH)` | The A-Z bar: `{letters:[…]}`, digits included (the page folds them into `#`) |
+| `GET /river/list/states?country=` | `SELECT (SELECT Value FROM dbo.fn_resource_state(?) FOR JSON PATH)` | The state drop-down: `{states:[…]}`, in the order SQL Server returns them (the page never sorted) |
+
+### IP ban check — `/api/v1/ip-block` (1.59.0)
+
+`IpBlockController` + `IpBlockRepository` (`InMemoryIpBlockRepository` default: never blocked / `JdbcIpBlockRepository`
+jdbc, behind `CachingIpBlockRepository`): the website's per-request ban check (`Global.asax.cs IsRequestIpBlocked`) for
+pages that read only docapi (`DocApiOnlyPages`: `Editor/WindshieldListCA.aspx`), so those pages open no SQL Server
+connection at all. `GET /api/v1/ip-block?ip=&cloud=` → `{"blocked":true|false}`. `cloud=true` (default) runs
+`SELECT dbo.IsIpBlocked(?)` (banned, or a cloud-provider address), `cloud=false` `SELECT dbo.IsIpBanned(?)` (banned
+only), as the website's `BlockCloudProviderIps` setting picks. Each (ip, mode) answer is held **5 minutes** (5,000
+entries); a failure is not stored and is answered 500, which the website treats as "not blocked", as it treats a failed
+SQL check. An empty `ip` is never blocked and reads nothing; anything but an IPv4/IPv6 address is 400. The website also
+holds each answer 5 minutes, so a newly banned address is refused on these pages within about 10 minutes. Since 1.68.1
+the call has its own `ipBlockBreaker` (not `sqlBreaker`) and a deadlock victim is retried once. No database
+change (the two functions are in envfish-db `script02_Funct.sql`).
+
+### Home page — `/api/v1/home` (1.61.0)
+
+`HomeController` + `HomeRepository` (`InMemoryHomeRepository` default: nothing / `JdbcHomeRepository` jdbc, behind
+`CachingHomeRepository`): what the website's `Default.aspx` read from SQL Server itself, so the page reads only docapi
+(`DocApiOnlyPages`). The page takes its leads from `/news/featured` and `/news/more` and asks here for the names behind
+the guids they carry. `GET /api/v1/home?lakes=&fish=` → `{lakes:[{lake_id, lake_name}], fish:[{fish_id, fish_name,
+fish_latin, fish_description, fish_image_id, fish_image_gender, fish_image_juvenile}], latestCatch}`.
+
+| Part | SQL | Notes |
+|---|---|---|
+| `lakes` | `SELECT TOP 1 lake_name FROM dbo.SearchLakeList(?) ORDER BY irank ASC` | one per GUID, as the page's `LookupLakeName` |
+| `fish` | `SELECT fish_name, … FROM dbo.fn_edit_fish_general(?)` | the hover card; the page trims the description to 180 characters |
+| `latestCatch` | `SELECT dbo.fn_default_latest_catch_json()`, then `SELECT dbo.fn_catch_memo_photo_handler(?, ?)` when the memo has a photo id | the function's fields as they are; `catch_memo_photo_pic` = the card's picture, base64; `null` when there is no catch |
+
+GUIDs: comma-separated, braces allowed, at most 10 lakes and 20 fish, order kept, duplicates once, unknown ones left
+out; anything else is 400 before any SQL. Every answer, a miss included, is held **5 minutes** (LRU 2,000 per part;
+a failure is not stored), so the home page costs SQL Server one read per lake, species and catch card per 5 minutes.
+Not role-gated: it shows what the public home page shows. No database change.
 
 ### MCP — moved out to mcp-env (1.43.0)
 
@@ -1448,7 +1536,8 @@ resilience4j:
                     failure-rate-threshold: 50, wait-duration-in-open-state: 30s }
 ```
 
-Plus `csnewsBreaker` (1.44.0; same window as `sqlBreaker`, `ignore-exceptions: [InvalidDocumentException]`), used
+Plus `ipBlockBreaker` (1.68.1; same window, `ignore-exceptions: [ConcurrencyFailureException]`), used only by
+`JdbcIpBlockRepository`, whose fallback is on `@Retry` so that the retry sees the real exception. Plus `csnewsBreaker` (1.44.0; same window as `sqlBreaker`, `ignore-exceptions: [InvalidDocumentException]`), used
 programmatically by `CsNewsClient` for its calls to csnews-env. `envBreaker` (1.45.0, `EnvClient` → env_service) and
 `envmapBreaker` (1.46.0, `EnvMapClient` → envmap; also ignores `EnvMapConflictException`) are built the same way.
 
@@ -1479,6 +1568,7 @@ build artifacts. Never bake a real `.env` into the image.
 
 `mvn test` runs 395 tests (1.31.0), none requiring a database:
 
+- `WaterListControllerTest` (8, 1.58.0) — `@WebMvcTest`: the grid page's arguments normalized (upper-cased codes, first letter of "All" = `A`) and defaulted (CA/ON/1/digits only/page 0), letters, search trimmed, near rounded with the default radius, `latest` lower-cased or null; every bad argument a 400 with the repository never called. `WaterListRepositoryTest` (6, 1.58.0) — each statement's parameters bound in order (`setNString` for the letter and the term), a NULL result is null, the cache keeping keys apart and never expiring (CA/US switches served from memory a year later; search keyed case-insensitively), the last-edited link held 1 minute with a miss never stored, the in-memory backing empty.
 - `ForecastControllerTest` (10, 1.31.0) — `@WebMvcTest`: normalized arguments reach the repository (GUID, rounded lat/lon, caps, upper-cased country, garbage ⇒ defaults), `Cache-Control: max-age=300, private`, 404 on a null document, every 400 with the repository never called.
 - `ForecastRepositoryTest` (6, 1.31.0) — each statement's parameters bound in order (a NULL country as `Types.CHAR`), `plot` nesting its three columns and returning null without a week; the cache serving repeats, keying by day, never storing a miss, expiring after the TTL, and staying bounded.
 
@@ -1492,7 +1582,7 @@ build artifacts. Never bake a real `.env` into the image.
 - `NewsControllerTest` — `@WebMvcTest(NewsController.class)`, `@MockBean` service and `NewsQueryRepository` (16 tests): the CRUD envelope (GET/404/POST-201/400/PUT); the News-page queries via mocked repository (empty `/list` echoing paging, 400 on a non-2-letter country, empty `/default`, successful queries returning paginated items or home-page JSON), offset/limit clamping, country validation, **and the interchange `/export/{id}` (200 doc / 404) + `/import` (201 id / 400 on empty/malformed body)**.
 - `NewsCacheTest` (42 tests) — both news caches: US/CA bucketing, LRU of other requests, deep pages cached after their first load, clear/eviction, `/import` evicting **every** cached entry, plus the "only on a cold entry" guarantees — 16 concurrent requests produce one query for `/list`, `/default`, a document, `/export`, `/search` and `/photo`, and unknown ids are remembered, bounded, TTL-expiring and dropped on update. **Since 2026-09-17** it also pins the five new LRUs: each bounded at its configured size (default 25), export/photo keyed case-insensitively, the search term keyed case-**sensitively** (the response echoes `query` verbatim), species-id order not splitting one search across two entries, `limit` being part of the lake/fish key, and a miss NOT being stored. The four tests that used to pin those endpoints as deliberate read-throughs were replaced by their opposites. **Since 1.15.2** one more test sets three *different* non-default bounds and asserts each reaches its own cache, since every other test here runs on the defaults and would still pass if the properties were ignored.
 - `NewsCachePropertiesTest` (3, 1.15.2) — defaults still equal the constants they replaced; every `docapi.cache.*` key binds to its own field (distinct values, so a field wired to the wrong key fails rather than coincidentally matching); and the environment-variable forms the runbook tells an operator to use actually bind, notably `docapi.cache.water-body` reached as `DOCAPI_CACHE_WATERBODY`.
-- `FishControllerTest` — `@WebMvcTest(FishController.class)`, `@MockBean` service and `FishQueryRepository` (23 tests): `GET /fish/{guid}` (1.28.0: species document for a lower-cased GUID, unknown ⇒ 404, non-GUID ⇒ 400 with no query) plus `/fish/search` — result mapping into the envelope, term trimming before the query, empty-result echo, and blank/missing `q` ⇒ 400. The two base-path lookups are covered too: envelope shape, the `{"BURB", "WALL"}` literal, bracket/semicolon lists, repeated parameters staying un-split, blank entries dropped, province/country trimming, whole-province mode, a quoted name keeping its comma, `fishes` taking precedence, and the 400s (codes without province, no parameter at all, over-limit batches).
+- `FishControllerTest` — `@WebMvcTest(FishController.class)`, `@MockBean` service and `FishQueryRepository` (42 tests; 1.65.0 added `/fish/viewer/{guid}`: document for the normalized GUID with `Cache-Control: no-store`, unknown ⇒ 404, malformed ⇒ 400 with no query; 1.63.0 added `/fish/list` and `/fish/list/search`: no type ⇒ null, positive and negative types passed through, non-integer type ⇒ 400 with no query, `/list` not taken for a GUID, term trimmed, blank term allowed, 64-char cap): `GET /fish/{guid}` (1.28.0: species document for a lower-cased GUID, unknown ⇒ 404, non-GUID ⇒ 400 with no query) plus `/fish/search` — result mapping into the envelope, term trimming before the query, empty-result echo, and blank/missing `q` ⇒ 400. The two base-path lookups are covered too: envelope shape, the `{"BURB", "WALL"}` literal, bracket/semicolon lists, repeated parameters staying un-split, blank entries dropped, province/country trimming, whole-province mode, a quoted name keeping its comma, `fishes` taking precedence, and the 400s (codes without province, no parameter at all, over-limit batches).
 - `RiverControllerTest` — `@WebMvcTest(RiverController.class)`, `@MockBean` `RiverQueryRepository` + `RiverFishCommandRepository` + `RiverDescriptionCommandRepository` + `RiverLinkCommandRepository` (56 tests; 1.26.0 the region/sort/offset search cases): `/river/tributaries/{guid}` (GUID normalized, limit default/cap, 404 unknown, 400 malformed with the repository never called), `/river/barriers/{guid}` (1.24.0: GUID normalized, both arrays, 404 unknown, 400 malformed with the repository never called), `/river/search` (items/total/limit/echoed query; GUID and CGNDB normalization, upper-case parameter names, limit cap; 400 with no criterion or a malformed guid/cgndb/name/mli, repository never called), `/river/unfished` result mapping into the envelope, default fallback (missing params → CA/ON/2), bad-code/river cleaning (never rejected), lower-case state upper-casing, `GET /river/description/{guid}` (200 doc / 404 on an unknown guid), `GET /river/fish/{guid}` (200 doc / 404 on an unknown guid), `PATCH /river/fish/{guid}` (200 result envelope, 404 unknown lake, 400 empty array, 400 non-array body, 400 missing body, 400 over-`MAX_FISH_BATCH`), `PATCH /river/description/{guid}` (200 result envelope, 404 unknown lake, 400 empty object, 400 array body, 400 missing body, 400 over-`MAX_PATCH_FIELDS`), `PATCH /river/zone/{guid}` (1.50.0, 5 tests: both ends by default with previous zones, one end + clear, 403 for non-admin/no role, 400 for every bad body or guid with the repository never called, 404 unknown), `PATCH /river/source|mouth/{guid}/point` (1.25.0, 5 tests: both GUIDs normalized, side 16 vs 32, 404 unknown lake, 400 for an unknown point and for every bad body with the repository never called), and `GET`/`PATCH /river/source/{guid}` + `GET`/`PATCH /river/mouth/{guid}` (200 doc / 404 unknown guid for the GETs; 200 result envelope incl. a protected-fields case, 404 unknown lake, 400 empty object, 400 missing/array body for the PATCHes — the 400 cases across every PATCH endpoint also assert the repository is never invoked).
 - `RegulationControllerTest` — `@WebMvcTest(RegulationController.class)`, `@MockBean`
   `RegulationQueryRepository` + `RegulationCommandRepository` (11 tests): `GET /river/regulation/{guid}`

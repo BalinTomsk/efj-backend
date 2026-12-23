@@ -80,6 +80,36 @@ public class InMemoryRiverQueryRepository implements RiverQueryRepository {
         return null;
     }
 
+    /** No database: no water bodies, so every id is "not found" (controller maps to 404). */
+    @Override
+    public JsonNode viewer(String lakeId, boolean trial, String viewerId, boolean admin) {
+        return null;
+    }
+
+    /** No database: no photos (controller maps to 404). */
+    @Override
+    public byte[] lakePhoto(int imageId) {
+        return null;
+    }
+
+    /** No database: no water bodies, so every id is "not found" (controller maps to 404). */
+    @Override
+    public JsonNode fishing(String lakeId, String viewerId, boolean admin) {
+        return null;
+    }
+
+    /** No database: no catch photos (controller maps to 404). */
+    @Override
+    public byte[] catchPhoto(String memoId, String photoId) {
+        return null;
+    }
+
+    /** No database: no water bodies, so every id is "not found" (controller maps to 404). */
+    @Override
+    public JsonNode regulations(String lakeId) {
+        return null;
+    }
+
     /** No database: nothing to find, so every search is an empty page. */
     @Override
     public JsonNode search(RiverSearchCriteria criteria) {

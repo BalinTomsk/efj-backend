@@ -27,6 +27,12 @@ public class HttpEnvMapRepository implements EnvMapRepository {
     }
 
     @Override
+    public JsonNode lakeDepth(String lakeId, Integer detail, Integer limit) {
+        String query = (detail == null ? "" : "&detail=" + detail) + (limit == null ? "" : "&limit=" + limit);
+        return client.get(lake(lakeId) + "/depth" + (query.isEmpty() ? "" : "?" + query.substring(1)));
+    }
+
+    @Override
     public JsonNode shapes(double west, double south, double east, double north, int zoom, Integer limit) {
         return client.get("/shapes?" + box(west, south, east, north) + "&zoom=" + zoom
                 + (limit == null ? "" : "&limit=" + limit));

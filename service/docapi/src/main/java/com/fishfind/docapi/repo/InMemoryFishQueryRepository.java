@@ -20,6 +20,30 @@ public class InMemoryFishQueryRepository implements FishQueryRepository {
         return new FishSearchPage(List.of(), 0, query);
     }
 
+    /** No database: an empty catalogue, in the real shape. */
+    @Override
+    public JsonNode speciesList(Integer fishType) {
+        return emptyItems();
+    }
+
+    /** No database: no species match, in the real shape. */
+    @Override
+    public JsonNode speciesSearch(String term) {
+        return emptyItems();
+    }
+
+    /** No database: no species exists. */
+    @Override
+    public JsonNode viewer(String fishId) {
+        return null;
+    }
+
+    private static JsonNode emptyItems() {
+        ObjectNode doc = JsonNodeFactory.instance.objectNode();
+        doc.putArray("items");
+        return doc;
+    }
+
     /**
      * No database, so nothing resolves — but the <b>1:1 shape contract is still honoured</b>: every
      * requested code comes back in its own slot with a null {@code latin}, rather than an empty array.

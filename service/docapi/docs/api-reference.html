@@ -369,7 +369,7 @@
     <h1 class="display">DocAPI Reference</h1>
     <p class="dek">Every controller in <code>docapi</code> — the Spring Boot JSON-document API behind fishfind.info's news, fish, river, regulation, water-body and station data. Seven controllers, one response envelope, documented and example-verified against the live service.</p>
     <div class="chip-row">
-      <span class="chip"><span class="live-dot"></span>docapi <strong>1.57.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;08, not yet deployed (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body). Per-endpoint labels give when each shipped.</span>
+      <span class="chip"><span class="live-dot"></span>docapi <strong>1.61.0</strong> in <code>pom.xml</code> &mdash; built 2026&#8209;12&#8209;18 (1.61.0: <code>/home</code> for the website&rsquo;s home page) (1.48.0: <code>barDeg</code> on dams and waterfalls; 1.49.0: water-body documents through envmap; 1.57.0: comments on a water body; 1.58.0: the cached water list of <code>Editor/WindshieldListCA.aspx</code>). Per-endpoint labels give when each shipped.</span>
       <span class="chip">Envelope: <code>{ data, error, meta }</code></span>
       <span class="chip">Public gateway: GET only</span>
     </div>
@@ -387,6 +387,8 @@
     <a href="#station" class="stub"><span class="n">○</span>Station</a>
     <a href="#catch" class="impl"><span class="n">●</span>Catch log</a>
     <a href="#comments" class="impl"><span class="n">●</span>Comments</a>
+    <a href="#waterlist" class="impl"><span class="n">●</span>Water list</a>
+    <a href="#ipblock" class="impl"><span class="n">●</span>IP ban check</a>
     <a href="#access">Access &amp; errors</a>
     <a href="#quickref">Quick reference</a>
   </nav>
@@ -424,6 +426,7 @@
       <div class="status-tile"><span class="ctrl-name">Fish</span><span class="ctrl-state live">Live</span><span class="ctrl-note">search + 2 lookups backed; GET /{guid} species document (1.28.0, live 2026&#8209;10&#8209;21); POST/PUT not yet</span></div>
       <div class="status-tile"><span class="ctrl-name">River</span><span class="ctrl-state live">Live</span><span class="ctrl-note">unfished + description + fish lookups backed; 5 PATCH writes fronted (Bearer-token gated); source/mouth GET+PATCH deployed and verified live 2026‑09‑09</span></div>
       <div class="status-tile"><span class="ctrl-name">Forecast</span><span class="ctrl-state live">Live</span><span class="ctrl-note">3 GETs for the app&rsquo;s Forecast tab, docapi 1.31.0 &mdash; live 2026-11-13</span></div>
+      <div class="status-tile"><span class="ctrl-name">Water list</span><span class="ctrl-state live">Live</span><span class="ctrl-note">5 cached GETs for Editor/WindshieldListCA.aspx, docapi 1.58.0 &mdash; live 2026-12-17; no expiry since 1.58.1</span></div>
       <div class="status-tile"><span class="ctrl-name">Map</span><span class="ctrl-state live">Live</span><span class="ctrl-note">GET /map/shapes for the app map, docapi 1.33.0 &mdash; live 2026-11-14; prod has no shapes yet</span></div>
       <div class="status-tile"><span class="ctrl-name">Waterbody</span><span class="ctrl-state stub">Stub</span><span class="ctrl-note">routes exist, SQL objects not created</span></div>
       <div class="status-tile"><span class="ctrl-name">Station</span><span class="ctrl-state stub">Stub</span><span class="ctrl-note">routes exist, SQL objects not created</span></div>
@@ -1043,6 +1046,54 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
 
     <div class="endpoint">
       <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/list<span class="param">?type=</span></span></div>
+        <span class="specimen-label">the website's species grid (1.63.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <table class="params">
+          <thead><tr><th>Parameter</th><th>Required</th><th>Notes</th></tr></thead>
+          <tbody><tr><td class="pname">type</td><td>Optional</td><td><code>fish_type</code> bitmask: 1 sport, 2 commercial, 4 invading, 8 aquarium (negative passed through). Missing or 0 → every species. Not an integer → 400, no SQL.</td></tr></tbody>
+        </table>
+        <p class="prose">What <code>Editor/FishList.aspx</code> shows, so the page runs no SQL itself: <code>dbo.fn_fish_species_list_json</code>, in name order. <code>has_image</code> = the species has a picture (the admin&rsquo;s &ordm; mark).</p>
+        <div class="example-grid">
+          <div class="example">
+            <div class="example-head"><span class="caption"><strong>Sport fish</strong></span><span class="status-code status-200">200</span></div>
+            <div class="example-body">
+              <div class="req-line"><span class="verb-inline">GET</span>/api/v1/fish/list?type=1</div>
+              <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button><span class="p">{</span> <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span> <span class="k">"items"</span><span class="p">:</span> <span class="p">[</span>
+    <span class="p">{</span><span class="k">"num"</span><span class="p">:</span> <span class="n">1</span><span class="p">,</span> <span class="k">"fish_name"</span><span class="p">:</span> <span class="s">"Bass, Largemouth"</span><span class="p">,</span> <span class="k">"fish_latin"</span><span class="p">:</span> <span class="s">"Micropterus salmoides"</span><span class="p">,</span> <span class="k">"fish_id"</span><span class="p">:</span> <span class="s">"…"</span><span class="p">,</span> <span class="k">"has_image"</span><span class="p">:</span> <span class="z">true</span><span class="p">}</span>
+  <span class="p">]</span> <span class="p">},</span> <span class="k">"error"</span><span class="p">:</span> <span class="z">null</span> <span class="p">}</span></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/list/search<span class="param">?q=</span></span></div>
+        <span class="specimen-label">the species grid's search box (1.63.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <table class="params">
+          <thead><tr><th>Parameter</th><th>Required</th><th>Notes</th></tr></thead>
+          <tbody><tr><td class="pname">q</td><td>Optional</td><td>Trimmed, capped at 64 chars. <code>dbo.SearchFishList</code>, best match first, same item keys as <code>/fish/list</code>. Blank/missing matches every species (not a 400, unlike <code>/fish/search</code>).</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/viewer/<span class="param">{guid}</span></span></div>
+        <span class="specimen-label">The website's fish page in one call (docapi 1.65.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">Everything <code>Resources/wfFishViewer.aspx</code> shows, so the page runs no SQL itself: <code>dbo.fn_fish_viewer_json</code> &mdash; <code>general</code> (<code>fn_edit_fish_general</code>: names, texts, default picture and its state), <code>images</code> (<code>fn_fish_image_gallery</code>, newest first; the bytes are <code>/fish/photo/{guid}/{imageId}</code>), <code>has_document</code>, <code>habitat</code>, <code>zoo</code>, <code>spawn</code>, <code>spawn_detail</code> and <code>food</code>, under the SQL column names. The same for every caller. Not cached: <code>Cache-Control: no-store</code>, no in-memory copy. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/fish/search<span class="param">?q=</span></span></div>
         <span class="specimen-label">relevance-ranked catalogue search</span>
       </div>
@@ -1481,6 +1532,60 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
 
     <div class="endpoint">
       <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/fishing/<span class="param">{guid}</span></span></div>
+        <span class="specimen-label">The website's Fishing tab in one call (docapi 1.66.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">Everything <code>Resources/wfRiverViewFishing.aspx</code> (the Fishing tab and its Catch Log) shows, so the page runs no SQL itself: <code>dbo.fn_lake_fishing_viewer_json</code> &mdash; <code>river</code> (the <code>fn_river_view_fishing</code> row), <code>has_regulations</code>, <code>pending_clone_id</code> and <code>memos</code> (newest catch first, each with <code>photos</code> (ids, credits, likes; the bytes are <code>/river/catch-photo/{memo}/{photo}</code>), <code>comments</code> and the species&rsquo; hover card <code>preview_*</code>), under the SQL column names. The caller is <code>X-Fish-User</code> / <code>X-Fish-Role</code> as cproxy stamps them; a guest gets no positions, no private memos and one photo per memo. <code>Cache-Control: no-store</code>. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/regulations/<span class="param">{guid}</span></span></div>
+        <span class="specimen-label">The website's Regulations tab in one call (docapi 1.67.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">Everything <code>Resources/wfRiverViewRegulations.aspx</code> shows, so the page runs no SQL itself: <code>dbo.fn_lake_regulations_viewer_json</code> &mdash; <code>river</code> (the <code>fn_river_view_regulations</code> row, or <code>null</code>), <code>header</code> and <code>first_zone</code> (only when <code>river</code> is null: the <code>vw_lake</code> + <code>states</code> header and the first <code>fn_GetAllLakeZones</code> zone) and <code>rules</code> (<code>fn_lake_regulation_view_rules</code>, newest year first, then species), under the SQL column names. The same for every caller. <code>Cache-Control: no-store</code>. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/catch-photo/<span class="param">{memo}</span>/<span class="param">{photo}</span></span></div>
+        <span class="specimen-label">One catch-log photo (docapi 1.66.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">The bytes behind a <code>/river/fishing</code> <code>memos[].photos[].catch_memo_photo_id</code> (<code>dbo.fn_catch_memo_photo_handler</code>). Public, <code>Cache-Control: public, max-age=86400</code>, ETag <code>"catch-&lt;photo&gt;-&lt;length&gt;"</code>; a matching <code>If-None-Match</code> &rarr; <code>304</code>. Hidden or unknown photo &rarr; <code>404</code>; malformed id &rarr; <code>400</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/viewer/<span class="param">{guid}</span><span class="param">?trial=</span></span></div>
+        <span class="specimen-label">The website's river page in one call (docapi 1.64.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <table class="params">
+          <thead><tr><th>Parameter</th><th>Required</th><th>Notes</th></tr></thead>
+          <tbody><tr><td class="pname">trial</td><td>Optional</td><td><code>0</code> = a registered visitor&rsquo;s full view; anything else, or no signed-in user, is the trial view.</td></tr></tbody>
+        </table>
+        <p class="prose">Everything <code>Resources/wfRiverViewer.aspx</code> shows, so the page runs no SQL itself: <code>dbo.fn_lake_viewer_json</code> &mdash; <code>info</code> (the <code>fn_lake_view_info</code> XML document as text), <code>lake</code> (the <code>vw_lake</code> source/mouth row and <code>descript</code>), <code>has_regulations</code>, <code>through_river</code>, <code>through_lakes</code>, <code>catches</code> (positions the caller may see: none for a guest), <code>stations</code>, <code>images</code> (ids and credits; the bytes are <code>/river/photo/{imageId}</code>), <code>own_regulations</code>, <code>tributaries</code>, <code>close_by</code> and <code>fish</code> (each with its hover card, <code>preview_*</code>), under the SQL column names. The caller is <code>X-Fish-User</code> / <code>X-Fish-Role</code> as cproxy stamps them; an admin gets the longer lists. Malformed GUID &rarr; <code>400</code> before any SQL; unknown &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/photo/<span class="param">{imageId}</span></span></div>
+        <span class="specimen-label">One lake photo (docapi 1.64.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose">The bytes behind a <code>/river/viewer</code> <code>images[].lake_image_id</code> (<code>dbo.fn_lake_image_pic</code>). Public, <code>Cache-Control: public, max-age=604800</code>, ETag <code>"lake-&lt;id&gt;-&lt;length&gt;"</code>; a matching <code>If-None-Match</code> &rarr; <code>304</code>. Unknown or non-positive id &rarr; <code>404</code>.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/catches/<span class="param">{guid}</span><span class="param">?limit=</span></span></div>
         <span class="specimen-label">Recent catch logs of a water body (docapi 1.53.0, not deployed)</span>
       </div>
@@ -1869,6 +1974,16 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       </div>
       <div class="endpoint-body">
         <p class="prose" style="margin:2px 0 14px;">Lake outline / river centre line as a GeoJSON FeatureCollection, <code>properties: {id, kind}</code>, <code>kind</code> <code>line</code> / <code>outline</code> / <code>shape</code>, [lon, lat]. <code>features: []</code> when the water body has none (never 404). <code>detail</code> 1..100000 &asymp; vertices to keep; omitted = as stored.</p>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/envmap/lake/{guid}<span class="param">/depth?detail=&amp;limit=</span></span></div>
+        <span class="specimen-label">Depth contours of one lake (docapi 1.68.0)</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">Depth isolines inside the lake outline as a GeoJSON FeatureCollection, shallowest first, with <code>source</code>, <code>yearFrom</code>, <code>yearTo</code>, <code>maxDepthM</code> (deepest contour returned) and <code>truncated</code>. Feature <code>properties: {id, depthM, kind, year}</code>; depth in metres; <code>kind</code> <code>line</code>, or <code>area</code> (a polygon of all water at least <code>depthM</code> deep). The shoreline (0&nbsp;m) is left out. <code>features: []</code> when the lake has none. <code>detail</code> 1..100000 = steps across the lake to keep; <code>limit</code> 1..2000 (default 600), longest first. The Great Lakes answer no features and <code>truncated: true</code>.</p>
       </div>
     </div>
 
@@ -2274,12 +2389,12 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       <h2 class="display">Account deletion &amp; reports</h2>
       <span class="tag">AccountDeletionController &middot; ContentReportController</span>
     </div>
-    <p class="prose" style="margin-bottom:18px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;16, docapi 1.58.0 &mdash; not yet deployed.</strong> For the envfish-droid app (P4-04). Both routes are <strong>signed-in only</strong> (<code>X-Fish-User</code>, else <code>401 sign_in_required</code>) and <code>no-store</code>. Completing a deletion and removing a reported item are administrator actions on fishfind.info; there is no route for them.</p>
+    <p class="prose" style="margin-bottom:18px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;16, docapi 1.69.0 &mdash; not yet deployed.</strong> For the envfish-droid app (P4-04). Both routes are <strong>signed-in only</strong> (<code>X-Fish-User</code>, else <code>401 sign_in_required</code>) and <code>no-store</code>. Completing a deletion and removing a reported item are administrator actions on fishfind.info; there is no route for them.</p>
 
     <div class="endpoint">
       <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/account/deletion</span></div>
-        <span class="specimen-label">ask for your own account to be deleted &mdash; 1.58.0</span>
+        <span class="specimen-label">ask for your own account to be deleted &mdash; 1.69.0</span>
       </div>
       <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">JSON <code>{"confirm": true}</code>, else <code>400</code>. The account is disabled at once and an administrator erases its data within 30 days. Returns <code>{requested: true, completeWithinDays: 30}</code>. The account is always the caller&rsquo;s: nothing in the body names one. An administrator&rsquo;s account &rArr; <code>409 admin_account</code>.</p></div>
     </div>
@@ -2287,10 +2402,115 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
     <div class="endpoint">
       <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/report</span></div>
-        <span class="specimen-label">report another angler&rsquo;s comment or shared catch &mdash; 1.58.0</span>
+        <span class="specimen-label">report another angler&rsquo;s comment or shared catch &mdash; 1.69.0</span>
       </div>
       <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">JSON <code>{"kind": "comment" | "catch", "id": "&lt;guid&gt;", "reason": "&hellip;"}</code>; <code>reason</code> is optional, at most 500 characters. Returns <code>{reported: true}</code>, also for a repeated report. The item stays visible until an administrator removes it. Deleted, private or unknown item &rArr; <code>404</code>; your own &rArr; <code>409 own_content</code>; the 21st report of one account in a UTC day &rArr; <code>429 too_many_reports</code>.</p></div>
     </div>
+  </section>
+
+  <section class="block" id="waterlist">
+    <div class="block-head">
+      <h2 class="display">Water list</h2>
+      <span class="tag">WaterListController · /api/v1/river/list</span>
+    </div>
+    <p class="prose" style="margin-bottom:18px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;17, docapi 1.58.0, deployed; no expiry since 1.58.1.</strong> The water list of the website&rsquo;s <code>Editor/WindshieldListCA.aspx</code> (A&ndash;Z bar, grid, search box, &ldquo;near&rdquo; box, admin &ldquo;last lake&rdquo; link), so that page reads nothing from SQL Server: it calls these through cproxy and docapi answers from memory.</p>
+    <p class="prose" style="margin-bottom:22px;"><strong>Cached, no expiry</strong> (1.58.1): the list is stable, so a document once loaded is served from memory until docapi restarts &mdash; switching between CA and US, states, types or letters reads SQL Server only for a key never seen (<code>CachingWaterListQueryRepository</code>, LRU bounds only; the last-edited link alone is held 1 minute). Since 1.58.2 the CA/ON and US/NY lake lists (A-Z bar and page 1 of every letter) are loaded at startup. Arguments are checked before any SQL (<code>400 invalid_document</code>); an empty list is <code>items: []</code>, never <code>404</code>. Items carry the SQL column names: <code>num, lake_name, alt_name, source_name, mouth_name, lake_id, isFish, isWell, source_lat, source_lon, mouth_lat, mouth_lon, country, state, CGNDB, CGNDM, source_loc, mouth_loc</code>.</p>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list<span class="param">?country=&amp;state=&amp;locType=&amp;letter=&amp;page=</span></span></div>
+        <span class="specimen-label">one 25-row grid page &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 10px;"><code>dbo.fn_water_list_json</code> = <code>dbo.fn_river_list(state, country, locType, letter, 0, 0, page)</code>: unfished, unmonitored water bodies of one type in a state. <code>country</code>/<code>state</code> two letters (default CA/ON), <code>locType</code> 1&ndash;65535 (default 1), <code>page</code> 0&ndash;1000 (default 0). Only the first character of <code>letter</code> counts (a letter, digit, <code>#</code>, or <code>$</code> for every letter; missing = only the digit rows). Example (the shape; values illustrative):</p>
+        <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button>{"data": {"items": [
+  {"num": 26, "lake_name": "Ash River", "alt_name": null, "source_name": null, "mouth_name": "Lake Superior",
+   "lake_id": "…", "isFish": false, "isWell": false, "source_lat": 48.71, "source_lon": -89.12,
+   "mouth_lat": 48.65, "mouth_lon": -88.98, "country": "CA", "state": "ON", "CGNDB": "FBJQX", "CGNDM": null,
+   "source_loc": "Thunder Bay District", "mouth_loc": "Thunder Bay District"}]}}</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/letters<span class="param">?country=&amp;state=&amp;locType=</span></span></div>
+        <span class="specimen-label">the A&ndash;Z bar &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_water_list_letters_json</code>: <code>{"letters": ["A", "B", &hellip;]}</code>, the distinct first letters of the same set, sorted. Same argument rules.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/search<span class="param">?q=</span></span></div>
+        <span class="specimen-label">the search box &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_water_list_search_json</code> = <code>dbo.SearchLakeList(q)</code>: name, alternative or French name, GUID, or CGNDB / CGNDM / state id; best rank first. <code>q</code> trimmed, 1&ndash;128 characters. Different from <a href="#river"><code>/river/search</code></a>, which matches each criterion on its own.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/near<span class="param">?lat=&amp;lon=&amp;radius=</span></span></div>
+        <span class="specimen-label">water bodies near a point &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_water_list_near_json</code>: source (else mouth) point within <code>radius</code> km, nearest first, each item with <code>dist_km</code>. <code>lat</code> &minus;90..90 and <code>lon</code> &minus;180..180 required (rounded to 1e&#8209;5&deg;), <code>radius</code> &gt; 0 and &le; 500, default 20.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/latest</span></div>
+        <span class="specimen-label">the water body edited last &mdash; 1.58.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_lake_last_edited_json</code>: <code>{"lakeId": "&hellip;"}</code> (lower case; <code>null</code> when there is none). Held 1 minute.</p></div>
+    </div>
+
+    <p class="prose" style="margin:22px 0 14px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;18, docapi 1.60.0.</strong> The browse list of the website&rsquo;s public <code>Resources/RscRiverList.aspx</code> (state drop-down, A&ndash;Z bar, grid with the monitor and fish filters), served the same way: cached with no expiry, no database change (the page&rsquo;s own <code>fn_river_list</code> / <code>fn_river_sym</code> / <code>fn_resource_state</code>, wrapped in <code>FOR JSON</code>).</p>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/browse<span class="param">?country=&amp;state=&amp;locType=&amp;letter=&amp;monitor=&amp;fish=&amp;page=</span></span></div>
+        <span class="specimen-label">one 25-row browse page &mdash; 1.60.0</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 10px;"><code>dbo.fn_river_list(state, country, locType, letter, monitor, fish, page)</code>, ordered by <code>num</code>. <code>monitor</code> and <code>fish</code> 0 or 1 (default 0), <code>page</code> 0&ndash;100000 (default 0); the other arguments as above. <code>itg</code> is the total row count; <code>lake_id</code> is lower case. Example (the shape; values illustrative):</p>
+        <pre class="json"><button class="copy-btn" type="button" data-copy>Copy</button>{"data": {"items": [
+  {"num": 1, "lake_name": "Agutua River", "alt_name": null, "description": "Kenora>Northwest>Kenora, Unorgan",
+   "source_name": "Agutua Lake", "mouth_name": "Wapikiskapika Lake", "lake_id": "…", "isFish": false,
+   "isWell": null, "noFish": true, "source_lat": 52.69, "source_lon": -91.37, "country": "CA", "state": "ON",
+   "guidloc": "Kenora>Northwest>…", "reviewed": true, "itg": 342}]}}</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/browse/letters<span class="param">?country=&amp;state=&amp;locType=&amp;monitor=&amp;fish=</span></span></div>
+        <span class="specimen-label">the browse A&ndash;Z bar &mdash; 1.60.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">The distinct symbols of <code>dbo.fn_river_sym(state, country, locType, '$', monitor, fish)</code>, sorted: <code>{"letters": ["1", "A", &hellip;]}</code>.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/list/states<span class="param">?country=</span></span></div>
+        <span class="specimen-label">provinces / states with water bodies &mdash; 1.60.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;"><code>dbo.fn_resource_state(country)</code>: <code>{"states": ["AB", "BC", &hellip;]}</code>, in the order SQL Server returns them.</p></div>
+    </div>
+  </section>
+
+  <section class="block" id="ipblock">
+    <div class="block-head">
+      <h2 class="display">IP ban check</h2>
+      <span class="tag">IpBlockController · /api/v1/ip-block</span>
+    </div>
+    <p class="prose" style="margin-bottom:22px;"><strong>NEW 2026&#8209;12&#8209;18, docapi 1.59.0.</strong> The website&rsquo;s per-request ban check for pages that read only docapi (<code>Editor/WindshieldListCA.aspx</code>), so they open no SQL Server connection. <code>GET /api/v1/ip-block?ip=&amp;cloud=</code> &rarr; <code>{"blocked":true|false}</code>: <code>cloud=true</code> (default) <code>dbo.IsIpBlocked</code> (banned or cloud-provider address), <code>cloud=false</code> <code>dbo.IsIpBanned</code> (banned only). Held 5 minutes per address (<code>CachingIpBlockRepository</code>); a failure is not stored (500, which the website treats as not blocked, as it did a failed SQL check). Empty <code>ip</code>: not blocked, no read; not an IPv4/IPv6 address: 400.</p>
+  </section>
+
+  <section class="block" id="home">
+    <div class="block-head">
+      <h2 class="display">Home page</h2>
+      <span class="tag">HomeController · /api/v1/home</span>
+    </div>
+    <p class="prose" style="margin-bottom:22px;"><strong>NEW 2026&#8209;12&#8209;18, docapi 1.61.0.</strong> What the website&rsquo;s <code>Default.aspx</code> read from SQL Server itself, so the page reads only docapi. <code>GET /api/v1/home?lakes=&amp;fish=</code> (comma-separated GUIDs, at most 10 / 20; order kept, duplicates once, unknown ones left out) &rarr; <code>{"lakes":[{"lake_id","lake_name"}], "fish":[{"fish_id","fish_name","fish_latin","fish_description","fish_image_id","fish_image_gender","fish_image_juvenile"}], "latestCatch":{&hellip;}|null}</code>. Behind it: <code>dbo.SearchLakeList</code> (top-ranked name), <code>dbo.fn_edit_fish_general</code>, <code>dbo.fn_default_latest_catch_json()</code>; <code>latestCatch.catch_memo_photo_pic</code> is the card&rsquo;s picture, base64 (<code>dbo.fn_catch_memo_photo_handler</code> when the memo has a photo id). Each answer, a miss included, is held 5 minutes (<code>CachingHomeRepository</code>); a failure is not stored. Bad or too many GUIDs: 400, no read.</p>
   </section>
 
   <section class="block" id="access">

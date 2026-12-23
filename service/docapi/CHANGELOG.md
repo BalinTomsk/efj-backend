@@ -2,7 +2,7 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
-- 2026-12-16: **1.58.0 (not deployed) — account deletion requests and content reports.** `POST /api/v1/account/deletion`
+- 2026-12-16: **1.69.0 (not deployed) — account deletion requests and content reports.** `POST /api/v1/account/deletion`
   (`{"confirm": true}`: the caller's own account is disabled at once and queued for an administrator to erase within 30
   days; `409 admin_account` for an administrator) and `POST /api/v1/report` (`{kind: comment|catch, id, reason?}`: queued
   for an administrator, the item stays visible; `404`, `409 own_content`, `429 too_many_reports` after 20 a UTC day), both
@@ -10,6 +10,131 @@ Split out of `AGENTS.md` for readability. Newest entries first.
   procedures, which **must be applied before this version is deployed**. Completing a deletion and deciding a report
   have no docapi route: the website's `Editor/Moderation.aspx` does both. `AccountSafetyRepository` (+ Jdbc / InMemory).
   Tests: `AccountDeletionControllerTest` (5), `ContentReportControllerTest` (7).
+
+- 2026-12-22: **1.68.1 — the ban check has its own circuit breaker, and its deadlocks are retried.** 534 calls of
+  `GET /api/v1/ip-block` failed between 2026-12-19 and 2026-12-22 as SQL Server deadlock victims (cause and fix:
+  envfish-db, `dbo.IsIpBanned` and `trg_UpdateGlobalConfig`). Each counted against the shared `sqlBreaker`, which
+  opened and refused 244 calls of other endpoints while the database was healthy. `JdbcIpBlockRepository` now uses
+  `ipBlockBreaker`, which ignores deadlocks (`ConcurrencyFailureException`), and its fallback moved to `@Retry`, so
+  `sqlRetry` sees the real exception. No API change; independent of the database fix, in either order.
+  Test-first: `IpBlockResilienceTest` (3 tests) failed, then passed.
+
+- 2026-12-22: **1.68.0 — `GET /api/v1/envmap/lake/{guid}/depth[?detail=&limit=]`, the depth contours of a lake.** For the
+  map of `Resources/wfRiverViewer.aspx`: envmap's `GET /lake/{id}/depth` (envmap 0.6.0, MySQL
+  `envmap.fn_lake_depth_geojson` over `lake_depth`) passed through as a GeoJSON FeatureCollection, shallowest first,
+  each feature with `depthM`, `kind`, `year`. `detail` 1..100000, `limit` 1..2000, else 400 without calling envmap.
+  `Cache-Control: private, max-age=3600`, as the other layers. Deploy the function and envmap 0.6.0 first.
+
+- 2026-12-19: **1.67.0 — `GET /api/v1/river/regulations/{guid}`, the website's Regulations tab.** So
+  `Resources/wfRiverViewRegulations.aspx` reads only docapi and runs no SQL Server query on a normal view (as the river,
+  fish and Fishing pages). Returns the new `dbo.fn_lake_regulations_viewer_json` (one call for the page's up to four
+  reads): `river` (the fn_river_view_regulations row, or null), `header` + `first_zone` (the page's fallback when that
+  row is missing: vw_lake + states, the first fn_GetAllLakeZones zone) and `rules` (fn_lake_regulation_view_rules,
+  newest year first), under the SQL column names. The same for every caller. **Not cached** (Maximus, 2026-12-19: "no
+  cached"): no copy here and `Cache-Control: no-store`. Unknown water body ⇒ 404, malformed GUID ⇒ 400 with no SQL.
+  Needs the function in the database first (envfish-db `script02_Funct.sql`, `unit_test@LakeRegulationsViewerJson.sql`).
+  2 new `RiverControllerTest`s; `mvn -B test` 617 run, 0 failures.
+
+- 2026-12-19: **1.66.0 — `GET /api/v1/river/fishing/{guid}` and `/river/catch-photo/{memo}/{photo}`, the website's
+  Fishing tab.** So `Resources/wfRiverViewFishing.aspx` (the Fishing tab and its Catch Log) reads only docapi and runs
+  no SQL Server query on a normal view (as the river and fish pages). `/river/fishing/{guid}` returns the new
+  `dbo.fn_lake_fishing_viewer_json` for the caller (one call for what the page read with 3 queries plus 3 per memo):
+  `river` (the fn_river_view_fishing row), `has_regulations`, `pending_clone_id`, `memos` (fn_catch_memo_list newest
+  catch first, each with `photos` without bytes, `comments` and the species' hover card `preview_*`), under the SQL
+  column names. The caller comes from cproxy's `X-Fish-User` / `X-Fish-Role`; the visibility rules stay in the SQL
+  functions (a guest gets no positions, no private memos, one photo per memo; an admin every memo). Answered `no-store`.
+  `/river/catch-photo/{memo}/{photo}` is one catch photo (`dbo.fn_catch_memo_photo_handler`), public as the website
+  always served it, cached a day with an ETag (304); a hidden or unknown photo is a 404, a malformed id a 400. Needs
+  `dbo.fn_lake_fishing_viewer_json` in the database first (envfish-db `script02_Funct.sql`,
+  `unit_test@LakeFishingViewerJson.sql`). 5 new `RiverControllerTest`s; `mvn -B test` 514 run, 0 failures.
+
+- 2026-12-19: **1.65.0 — `GET /api/v1/fish/viewer/{guid}`, the website's fish page.** So
+  `Resources/wfFishViewer.aspx` reads only docapi and runs no SQL Server query on a normal view (as the river page).
+  Returns the new `dbo.fn_fish_viewer_json` (one call for the page's eight reads): `general`
+  (fn_edit_fish_general), `images` (fn_fish_image_gallery, newest first, no bytes), `has_document`, `habitat`
+  (fn_read_fish_edit_list row), `zoo` (vw_read_fish_zoo), `spawn` (vw_read_fish_spawn), `spawn_detail`
+  (fn_fish_spawn) and `food` (vw_editor_fish_food), under the SQL column names. The same for every caller.
+  **Not cached** (Maximus, 2026-12-19: "no cached"): no in-memory copy and `Cache-Control: no-store`. The photos keep
+  coming from the existing `/fish/photo/{guid}/{imageId}`. Unknown species ⇒ 404, malformed GUID ⇒ 400 with no SQL.
+  Needs the function in the database first (envfish-db `script02_Funct.sql`, `unit_test@FishViewerJson.sql`).
+  2 new `FishControllerTest`s; `mvn -B test` 610 run, 0 failures.
+
+- 2026-12-19: **1.64.0 — `GET /api/v1/river/viewer/{guid}` and `/river/photo/{imageId}`, the website's river page.**
+  So `Resources/wfRiverViewer.aspx` reads only docapi and runs no SQL Server query on a normal view (as
+  WindshieldListCA, RscRiverList, Default.aspx and FishList). `/river/viewer/{guid}?trial=` returns the new
+  `dbo.fn_lake_viewer_json` (one call for what the page read with ~30 queries: fn_lake_view_info's XML as `info`, the
+  vw_lake source/mouth row as `lake`, `has_regulations`, `through_river`, `through_lakes`, `catches`, `stations`,
+  `images` without bytes, `own_regulations`, `tributaries`, `close_by`, `fish` with each species' hover card), under
+  the SQL column names. The caller comes from cproxy's `X-Fish-User` / `X-Fish-Role`: a guest gets no catch
+  positions and always the trial view; only a signed-in `trial=0` gets the full view; an admin gets the longer lists.
+  `/river/photo/{imageId}` is one lake photo (`dbo.fn_lake_image_pic`), public and cached like `/fish/photo`
+  (ETag, 304); an unknown or non-positive id is a 404. Needs both functions in the database first (envfish-db
+  `script02_Funct.sql`, unit tests `unit_test@LakeViewerJson.sql`). 5 new `RiverControllerTest`s; `mvn -B test` 507 run, 0 failures.
+
+- 2026-12-19: **1.63.0 — `GET /api/v1/fish/list` and `/fish/list/search`, the website's species grid.** So
+  `Editor/FishList.aspx` reads only docapi and runs no SQL Server query on a normal view (as WindshieldListCA,
+  RscRiverList and Default.aspx). `/fish/list?type=` returns `{items:[{num, fish_name, fish_latin, fish_id,
+  has_image}]}` from the new `dbo.fn_fish_species_list_json` (dbo.fn_get_fish_list_type + a `fish_image` EXISTS),
+  in name order; missing/0 type = every species, a non-integer type is a 400 with no SQL. `/fish/list/search?q=`
+  is the page's search box, `dbo.fn_fish_species_search_json` (`dbo.SearchFishList`), best match first; unlike
+  `/fish/search` a blank term is allowed and matches every species, as the page always did. The term is a bound
+  parameter now: the page used to splice it into the SQL text. Needs both functions in the database first
+  (envfish-db `script02_Funct.sql`, unit tests `unit_test@FishSpeciesListJson.sql`). 7 new `FishControllerTest`s.
+
+- 2026-12-18: **1.62.0 — the river-browse warm-up loads what RscRiverList actually opens on.** 1.60.0 warmed CA/ON and
+  the first US state for rivers only, and on letter "A"; the page opens on "All" (letter `$`), page 0, for each of the
+  site menu's five tiles (lakes 1, rivers 2, creeks 64, canals 128, reservoirs 8192). A cold `fn_river_list` for "All"
+  takes 7-15 s on prod: on 2026-12-18 the Creeks tile after a docapi restart took 15.5 s and the page (12 s timeout)
+  showed an empty grid and an error alert. `WaterListWarmup.warmBrowse` now loads the A-Z bar and page 0 of "All" for
+  all five (22 documents). Test: `WaterListRepositoryTest` warm-up case updated. No API or database change.
+
+- 2026-12-18: **1.61.0 — `GET /api/v1/home`, for the website's home page.** `Default.aspx` read four things from SQL
+  Server itself on every view; this one call answers them so the page reads only docapi: `?lakes=&fish=` (comma-separated
+  GUIDs, at most 10 / 20, order kept, duplicates once, unknown ones left out) →
+  `{lakes:[{lake_id,lake_name}], fish:[{fish_id,fish_name,fish_latin,fish_description,fish_image_id,fish_image_gender,
+  fish_image_juvenile}], latestCatch:{…}|null}`. Behind it the page's own queries: `dbo.SearchLakeList` (top-ranked
+  name), `dbo.fn_edit_fish_general`, `dbo.fn_default_latest_catch_json()`; `latestCatch.catch_memo_photo_pic` carries
+  the card's picture (base64; `dbo.fn_catch_memo_photo_handler` when the memo has a photo id), so the website can serve
+  that image without SQL too. Every answer, a miss included, is held 5 minutes (`CachingHomeRepository`, LRU 2,000; a
+  failure is not stored). Bad GUIDs or too many: 400, no read. Tests: `HomeControllerTest` (3), `HomeRepositoryTest`
+  (5). No database change.
+
+- 2026-12-18: **1.60.0 — the browse list of `Resources/RscRiverList.aspx`, cached.** Three more `WaterListController`
+  endpoints so that public page reads nothing from SQL Server: `GET /api/v1/river/list/browse` (one 25-row page with
+  the page's `monitor`/`fish` filters and its columns, `itg` = total rows), `/river/list/browse/letters` (the A-Z bar)
+  and `/river/list/states?country=` (the state drop-down). **No database change:** `JdbcWaterListQueryRepository`
+  runs the page's own `dbo.fn_river_list` / `fn_river_sym` / `fn_resource_state` wrapped in `FOR JSON` (lake ids
+  lower-cased, as the page showed them). Cached with no expiry like the water list (`CachingWaterListQueryRepository`,
+  LRU 4,000 / 2,000 / 50); `WaterListWarmup.warmBrowse` loads the CA and US default views at startup. Tests:
+  `WaterListRepositoryTest` (+6), `WaterListControllerTest` (+4); 588 pass.
+
+- 2026-12-18: **1.59.0 — `GET /api/v1/ip-block`.** The website's per-request ban check for pages that read only docapi
+  (`Editor/WindshieldListCA.aspx`), so they open no SQL Server connection: `{"blocked":bool}` from `dbo.IsIpBlocked`
+  (`cloud=true`, default) or `dbo.IsIpBanned` (`cloud=false`), 5 minutes per address (`CachingIpBlockRepository`,
+  5,000 entries; a failure is not stored). Input validated (IPv4/IPv6 only, 400 otherwise); an empty address reads
+  nothing. Tests: `IpBlockControllerTest` (4), `IpBlockRepositoryTest` (3). No database change.
+
+- 2026-12-17: **1.58.2 — water-list warm-up at startup.** The first US/NY page read SQL Server for ~17 s after a
+  restart (cproxy times out at 10 s). `WaterListWarmup` now runs once docapi is ready, on one daemon thread, one query at
+  a time: for CA/ON and US/NY lakes (the page's default views) it loads the A-Z bar, page 1 of "A" and page 1 of every
+  other letter in the bar into the no-expiry cache. A failure is logged (WARN) and skipped. Off with
+  `docapi.waterlist.warmup=false`. Tests: `WaterListRepositoryTest`. No database change.
+
+- 2026-12-17: **1.58.1 — the water list never expires.** The list is stable: `CachingWaterListQueryRepository` keeps
+  every loaded document until docapi restarts (was 10 minutes), so switching between CA and US, states, types or letters
+  never reads SQL Server again for a key already seen; LRU bounds only (grid pages 1,000 -> 2,000, ~25 MB full). The
+  admin last-edited link stays at 1 minute. `TtlLru.NO_EXPIRY` (no overflow on `now + ttl`). Tests:
+  `WaterListRepositoryTest` (the cache test now checks a year later). No database change.
+
+- 2026-12-17: **1.58.0 (deployed 2026-12-17) — the water list of `Editor/WindshieldListCA.aspx`, cached.** New
+  `WaterListController`: `GET /api/v1/river/list` (one 25-row grid page), `/river/list/letters` (the A-Z bar),
+  `/river/list/search?q=`, `/river/list/near?lat=&lon=&radius=` and `/river/list/latest` (admin "last lake" link), so
+  that page reads nothing from SQL Server. `CachingWaterListQueryRepository` holds every document 10 minutes (the
+  last-edited link 1 minute) and reads SQL Server only on a cold entry. Backed by the new envfish-db
+  `fn_water_list_letters_json`, `fn_water_list_json`, `fn_water_list_search_json`, `fn_water_list_near_json` and
+  `fn_lake_last_edited_json` (wrappers of `fn_river_sym`, `fn_river_list`, `SearchLakeList`, the page's own
+  `vw_lake` query, and `lake.stamp`), which **must be applied before this version is deployed**. No cproxy change (a
+  plain GET under `/api/`). Tests: `WaterListControllerTest` (8), `WaterListRepositoryTest` (6).
 
 - 2026-12-08: **1.57.0 (not deployed) — comments on a water body.** New `RiverCommentController`:
   `GET /api/v1/river/comments/{guid}?limit=`, `POST /api/v1/river/comments/{guid}` (`{text}`) and

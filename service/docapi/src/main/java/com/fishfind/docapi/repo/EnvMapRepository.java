@@ -12,6 +12,9 @@ public interface EnvMapRepository {
     /** The water body's contours (GeoJSON FeatureCollection; empty {@code features} when none). */
     JsonNode lakeShapes(String lakeId, Integer detail);
 
+    /** The depth contours of a water body (GeoJSON FeatureCollection, shallowest first; empty {@code features} when none). */
+    JsonNode lakeDepth(String lakeId, Integer detail, Integer limit);
+
     /** The contours crossing a box, simplified for {@code zoom}. */
     JsonNode shapes(double west, double south, double east, double north, int zoom, Integer limit);
 

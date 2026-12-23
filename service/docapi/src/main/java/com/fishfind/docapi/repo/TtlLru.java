@@ -18,6 +18,9 @@ public final class TtlLru<V> {
     private final Clock clock;
     private final LinkedHashMap<String, Entry<V>> map;
 
+    /** Pass as {@code ttlMillis} for entries that never expire (only the LRU bound evicts them). */
+    public static final long NO_EXPIRY = Long.MAX_VALUE;
+
     public TtlLru(int maxEntries, long ttlMillis, Clock clock) {
         this.ttlMillis = ttlMillis;
         this.clock = clock;
@@ -40,7 +43,8 @@ public final class TtlLru<V> {
         V value = loader.get();
         if (value != null) {
             synchronized (map) {
-                map.put(key, new Entry<>(value, now + ttlMillis));
+                long expires = ttlMillis >= Long.MAX_VALUE - now ? Long.MAX_VALUE : now + ttlMillis;
+                map.put(key, new Entry<>(value, expires));
             }
         }
         return value;

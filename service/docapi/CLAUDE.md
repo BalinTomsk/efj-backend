@@ -226,6 +226,12 @@ com.fishfind.docapi
 │   │                              #   tributaries(lakeId, limit) (1.22.0) + barriers(lakeId) (1.24.0) + weather(lakeId) (1.35.0)
 │   │                              #   + mapPoints (1.38.0) + catches(lakeId, viewer, admin, limit) (1.53.0, /river/catches)
 │   ├── RiverSearchCriteria        # record: the 11 normalized search arguments + SORTS (1.26.0)
+│   ├── WaterListQueryRepository   # 1.58.0: Editor/WindshieldListCA.aspx's list -- letters/page/search/near/lastEdited
+│   ├── JdbcWaterListQueryRepository / InMemoryWaterListQueryRepository (dbo.fn_water_list_*_json, fn_lake_last_edited_json)
+│   ├── CachingWaterListQueryRepository # @Primary in jdbc: no expiry (1.58.1; LRU bounds only), last-edited 1 min, misses not stored
+│   ├── IpBlockRepository / Jdbc / Caching (5 min) / InMemory # 1.59.0: /api/v1/ip-block, dbo.IsIpBlocked|IsIpBanned
+│   ├── HomeRepository / Jdbc / Caching (5 min) / InMemory # 1.61.0: /api/v1/home for Default.aspx (lake names, fish cards, latest catch)
+│   ├── WaterListWarmup                 # 1.58.2: on ApplicationReadyEvent fills CA/ON + US/NY lake lists, one thread (docapi.waterlist.warmup)
 │   ├── ForecastQueryRepository    # interface: stations / plot / reasoning (1.31.0, /api/v1/forecast)
 │   ├── InMemoryForecastQueryRepository / HttpForecastQueryRepository (env_service, 1.45.0; the JDBC one
 │   │                              #   was removed in 1.45.1)
@@ -282,6 +288,9 @@ com.fishfind.docapi
     │                              #   water body is near the point, nearest first (app Local news, P1-09)
     ├── MapController               # GET /api/v1/map/shapes?bbox=&zoom=&limit= (1.33.0): Lake_Shape outlines/lines
     │                              #   in a box as GeoJSON for the app map, simplified per zoom (P0-10)
+    ├── WaterListController         # 1.58.0: GET /api/v1/river/list[/letters|/search|/near|/latest] -- the website's
+    │                              #   Editor/WindshieldListCA.aspx list, cached, so that page reads no SQL Server
+    │                              #   1.60.0: /river/list/browse[/letters] + /river/list/states for Resources/RscRiverList.aspx
     ├── RegulationController        # GET/PATCH /river/regulation/{guid} + /region/regulation/{country}[/{state}]
     │                              #   (LakeRegulation.aspx "regulation dialog" duplicate — water-body + region scopes)
     ├── WaterbodyController … (one @RestController per entity, @RequestMapping base path only)
@@ -591,6 +600,14 @@ bean per profile.
 
 | Endpoint | SQL | Notes |
 |----------|-----|-------|
+| `GET /api/v1/river/fishing/{guid}` | `SELECT dbo.fn_lake_fishing_viewer_json(?, ?, ?)` | 1.66.0: the website's `Resources/wfRiverViewFishing.aspx` in one call (lake, `X-Fish-User` or NULL, admin bit); the SQL functions apply the guest rules; never cached; unknown ⇒ 404, malformed ⇒ 400 with no SQL. |
+| `GET /api/v1/river/regulations/{guid}` | `SELECT dbo.fn_lake_regulations_viewer_json(?)` | 1.67.0: the website's `Resources/wfRiverViewRegulations.aspx` in one call (`river`, fallback `header` / `first_zone`, `rules`); the same for every caller; `no-store`, no copy kept; unknown ⇒ 404, malformed ⇒ 400 with no SQL. |
+| `GET /api/v1/river/catch-photo/{memo}/{photo}` | `SELECT dbo.fn_catch_memo_photo_handler(?, ?)` | 1.66.0: one visible catch photo's bytes (public, 1 day, ETag `"catch-<photo>-<length>"`, 304); hidden/unknown ⇒ 404, malformed ⇒ 400. |
+| `GET /api/v1/river/viewer/{guid}?trial=` | `SELECT dbo.fn_lake_viewer_json(?, ?, ?, ?)` | 1.64.0: the website's `Resources/wfRiverViewer.aspx` in one call (lake, trial bit, `X-Fish-User` or NULL, admin bit); guest ⇒ trial view, no catch positions; unknown ⇒ 404, malformed ⇒ 400 with no SQL. |
+| `GET /api/v1/river/photo/{imageId}` | `SELECT dbo.fn_lake_image_pic(?)` | 1.64.0: one lake photo's bytes (ETag `"lake-<id>-<length>"`, 304); unknown or &lt;1 ⇒ 404. |
+| `GET /api/v1/fish/viewer/{guid}` | `SELECT dbo.fn_fish_viewer_json(?)` | 1.65.0: the website's `Resources/wfFishViewer.aspx` in one call (`general`, `images`, `has_document`, `habitat`, `zoo`, `spawn`, `spawn_detail`, `food`); not cached on any layer (`no-store`); unknown ⇒ 404, malformed ⇒ 400 with no SQL. |
+| `GET /api/v1/fish/list?type=` | `SELECT dbo.fn_fish_species_list_json(?)` | 1.63.0: the website's `Editor/FishList.aspx` grid, `{items:[{num, fish_name, fish_latin, fish_id, has_image}]}` in name order; NULL type = every species; non-integer type ⇒ 400 with no SQL. |
+| `GET /api/v1/fish/list/search?q=` | `SELECT dbo.fn_fish_species_search_json(?)` | 1.63.0: that page's search box (`dbo.SearchFishList`), same shape; blank term allowed (= every species), trimmed + capped at 64. |
 | `GET /api/v1/fish/search?q=` | `SELECT fish_name, fish_latin, fish_id, irank FROM dbo.SearchFishList(?) ORDER BY irank ASC` | relevance-ranked species search over primary name / Latin / `alt_name` synonyms; `SearchFishList` is a TVF that normalizes the term itself (no LIKE-escaping in Java), `varchar(64)` so the term is trimmed+capped at 64; `FishSearchItem` = (fishId, name, latin, rank — lower is better, 0 = exact); blank/missing `q` ⇒ 400. Literal `/search` matched ahead of `/{id}`. |
 
 ### Fish Latin-name lookups (functions that already exist in `envfish-db`)
@@ -633,7 +650,7 @@ ordering. Batch cap 100 ⇒ 400.
 | `PATCH /api/v1/river/source/{guid}` | `EXEC dbo.sp_lake_source_update ?, ?` | **The write counterpart — a JSON merge patch of `Editor/EditLakeLink.aspx?Type=16`'s editable fields**, via the new `RiverLinkCommandRepository` / `sp_lake_source_update` (new DB object, 2026-08-26). Body is a JSON object; only keys present are touched. Covers `lat`, `lon`, `elevation`, `country`, `state`, `county`, `city`, `district`, `municipality`, `region`, `zone`, `coast`, `location`, `description` — the exact set `ButtonSubmit_Click` writes for this tab. **Deliberately protects every identity/linkage field `EditLakeLink.aspx` shows read-only in this exact spot** — the main water body's own `lakeName`/`guid`, and the linked point's `pointName`/`pointId` (plus the row's internal `id`/`stamp`, neither a user-editable field) — reported back as `protectedFields`, same contract as `description`. Empty/non-object/over-100-key body ⇒ 400 `invalid_document`; unknown lake guid ⇒ 404. Response shape matches the description PATCH. **Fronted through cproxy automatically** — the day-key gate is verb-based, not path-based, so no cproxy change is needed. **Not yet deployed to prod** — see the 2026-08-26 changelog entry. |
 | `PATCH /api/v1/river/source/{guid}/point`, `PATCH /api/v1/river/mouth/{guid}/point` | `EXEC dbo.sp_lake_link_assign ?, ?, ?` | **1.25.0.** The relink the merge patches refuse: body `{"pointId":"<guid>"}` makes that water body the source (side 16) / mouth (side 32) — the `EditLakeLink.aspx` "Point" save, `sp_assign_border` included; `TR_UPD_Tributaries` updates `lake.source`/`lake.mouth`. Both GUIDs validated first (400, no SQL); `pointId` = `{guid}` ⇒ 400; unknown `{guid}` ⇒ 404; `error:pointNotFound` from the proc ⇒ 400. Response `{lakeId, side, pointId, pointName, previousPointId, previousPointName, changed, error}`. PATCH so cproxy's verb gate covers it. `unit_test@LakeLinkAssign.sql` (8). |
 | `PATCH /api/v1/river/mouth/{guid}` | `EXEC dbo.sp_lake_mouth_update ?, ?` | Same contract as `PATCH /river/source/{guid}` above, targeting the `side=32` row via the new `sp_lake_mouth_update`. Both PATCH procedures live behind one shared `RiverLinkCommandRepository` bean (`patchSource`/`patchMouth`), not two separate repositories, since they are the identical merge-patch mechanism against a different `Tributaries.side`. |
-| `POST /api/v1/account/deletion`, `POST /api/v1/report` | `EXEC dbo.sp_account_deletion_request`, `EXEC dbo.sp_content_report_add` | **1.58.0**, envfish-droid P4-04. Signed-in only. The deletion route acts on the `X-Fish-User` account and nothing else: never add an account id to its body. Erasing the data and removing a reported item are admin actions on the website, deliberately not routes here (mproxy forwards every docapi route to any signed-in account) |
+| `POST /api/v1/account/deletion`, `POST /api/v1/report` | `EXEC dbo.sp_account_deletion_request`, `EXEC dbo.sp_content_report_add` | **1.69.0**, envfish-droid P4-04. Signed-in only. The deletion route acts on the `X-Fish-User` account and nothing else: never add an account id to its body. Erasing the data and removing a reported item are admin actions on the website, deliberately not routes here (mproxy forwards every docapi route to any signed-in account) |
 | `GET /api/v1/river/comments/{guid}?limit=`, `POST /api/v1/river/comments/{guid}`, `POST /api/v1/river/comments/{guid}/{commentId}/delete` | `SELECT dbo.fn_lake_comment_list_json(?, ?, ?)`, `EXEC dbo.sp_lake_comment_add`, `EXEC dbo.sp_lake_comment_delete` | **1.57.0**, envfish-droid P4-02. Comments on a water body, in their own `RiverCommentController` / `RiverCommentRepository` (not `RiverQueryRepository`: they are per-user writes). Signed-in only (`X-Fish-User`, else 401); read + post your own + delete your own (an admin any; soft delete). Text 1–2000 characters, 50 per account per UTC day (429). Full contract in `docs/specification.md` → "Water-body comments". |
 
 ### Forecast query (`ForecastController`, 1.31.0)
@@ -840,6 +857,8 @@ Only SQL is guarded (no HTTP feeds, unlike `waterservice`):
   and `retryExceptionListMirrorsProduction` pins `application-test.yml` to the same list so the
   suite cannot exercise different retry semantics from production.
 - `sqlBreaker` — window 10, min 5 calls, 50% threshold, open 30s.
+- `ipBlockBreaker` (1.68.1) — same window, only for `JdbcIpBlockRepository`; ignores deadlocks. Never put the ban check
+  back on `sqlBreaker`: its failures closed the other SQL endpoints. Asserted by `IpBlockResilienceTest`.
 
 **TWO DATASOURCES — never let Spring pick the JdbcTemplate by accident.** docapi has a SQL Server
 datasource *and* a MySQL news datasource. `JdbcTemplateAutoConfiguration` is
@@ -1018,7 +1037,7 @@ set `NVD_API_KEY`). Kept out of the default lifecycle.
   `q` ⇒ 400.
 - `RiverControllerTest` — `@WebMvcTest(RiverController.class)`, `@MockBean` `RiverQueryRepository` +
   `RiverFishCommandRepository` + `RiverDescriptionCommandRepository` + `RiverLinkCommandRepository`
-  (49): `PATCH /river/source|mouth/{guid}/point` (1.25.0: 5), `/river/tributaries/{guid}` (1.22.0: GUID normalized, limit default/cap, 404 unknown, 400 malformed with
+  (89; 1.67.0: `/river/regulations/{guid}` document + `no-store`, 404/400; 1.66.0: `/river/fishing/{guid}` user and admin passed, guest without a user, 404/400, `/river/catch-photo` bytes + ETag + 304, 404/400; 1.64.0: `/river/viewer/{guid}` user, role and trial passed, guest forced to the trial view, 404/400, `/river/photo/{id}` bytes + ETag + 304, unknown or 0 ⇒ 404): `PATCH /river/source|mouth/{guid}/point` (1.25.0: 5), `/river/tributaries/{guid}` (1.22.0: GUID normalized, limit default/cap, 404 unknown, 400 malformed with
   the repository never called), `/river/barriers/{guid}` (1.24.0: same three cases), `/river/search` (envelope, GUID/CGNDB normalization, upper-case param names, limit cap, 1.26.0 region/type/sort/offset and their 400s, 400s with
   the repository never called), `/river/unfished` result mapping, default fallback (missing params → CA/ON/2), bad-code/river
   cleaning (never rejected), lower-case state upper-casing, `GET /river/description/{guid}` (200 doc /

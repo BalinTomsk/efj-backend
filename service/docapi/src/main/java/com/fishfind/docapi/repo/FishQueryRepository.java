@@ -115,4 +115,35 @@ public interface FishQueryRepository {
      * @return the image bytes, or {@code null} when that species has no such photo
      */
     byte[] photo(String fishId, int imageId);
+
+    /**
+     * The website's species catalogue grid ({@code Editor/FishList.aspx}, docapi 1.63.0), backed by
+     * {@code dbo.fn_fish_species_list_json}: every species ({@code null} or 0) or those whose {@code fish_type} holds
+     * the given bits, in name order.
+     *
+     * @param fishType the type bitmask (1 sport, 2 commercial, 4 invading, 8 aquarium), or {@code null} for all
+     * @return {@code {items:[{num, fish_name, fish_latin, fish_id, has_image}]}}; never {@code null}
+     */
+    JsonNode speciesList(Integer fishType);
+
+    /**
+     * The same grid's search box (docapi 1.63.0), backed by {@code dbo.fn_fish_species_search_json}
+     * ({@code dbo.SearchFishList}): name, Latin name and synonyms, best match first. A blank term matches every
+     * species, as the page's search always did.
+     *
+     * @param term the search term, at most 64 characters
+     * @return the same shape as {@link #speciesList}; never {@code null}
+     */
+    JsonNode speciesSearch(String term);
+
+    /**
+     * Everything one view of the website's {@code Resources/wfFishViewer.aspx} reads (docapi 1.65.0), backed by
+     * {@code dbo.fn_fish_viewer_json}: {@code general}, {@code images} (no bytes), {@code has_document},
+     * {@code habitat}, {@code zoo}, {@code spawn}, {@code spawn_detail} and {@code food}, under the SQL column names
+     * the page used. Not cached on any layer: every call reads the database.
+     *
+     * @param fishId the species GUID (36-char)
+     * @return the document, or {@code null} when no species has that id
+     */
+    JsonNode viewer(String fishId);
 }

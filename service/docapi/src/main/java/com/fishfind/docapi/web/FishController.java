@@ -308,6 +308,27 @@ public class FishController extends AbstractDocumentController {
     }
 
     /**
+     * Everything one view of the website's {@code Resources/wfFishViewer.aspx} reads (1.65.0), so that page runs no
+     * SQL Server query: {@code dbo.fn_fish_viewer_json}, under the SQL column names the page used (see
+     * {@link FishQueryRepository#viewer}). The same for every caller. Deliberately not cached here (no in-memory copy,
+     * {@code Cache-Control: no-store}): the page shows what the database holds now.
+     *
+     * @param guid the species GUID (36-char, 32-hex or braced)
+     * @return the document in the response envelope
+     * @throws InvalidDocumentException  if {@code guid} is not a GUID (→ 400, no SQL)
+     * @throws DocumentNotFoundException if no species has that id (→ 404)
+     */
+    @GetMapping("/viewer/{guid}")
+    public ResponseEntity<ApiResponse<JsonNode>> viewer(@PathVariable String guid) {
+        String fishId = RiverController.normalizeGuid(guid);
+        JsonNode document = queryRepository.viewer(fishId);
+        if (document == null) {
+            throw new DocumentNotFoundException(DocumentType.FISH, fishId);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(document));
+    }
+
+    /**
      * Relevance-ranked search over the species catalogue: matches the term against a fish's primary
      * name, Latin name, and alternative/common names (so "rosefish" or "ling" resolves to the right
      * species even when it isn't the primary name), best match first. Backed by
@@ -329,6 +350,47 @@ public class FishController extends AbstractDocumentController {
             term = term.substring(0, MAX_TERM);
         }
         return ApiResponse.ok(queryRepository.search(term));
+    }
+
+    /**
+     * The website's species catalogue grid, {@code Editor/FishList.aspx} (1.63.0), so the page runs no SQL itself:
+     * {@code {items:[{num, fish_name, fish_latin, fish_id, has_image}]}} in name order, from
+     * {@code dbo.fn_fish_species_list_json}.
+     *
+     * @param type optional type bitmask (1 sport, 2 commercial, 4 invading, 8 aquarium; negative as the page sends
+     *             for "Unassigned"); missing or 0 means every species
+     * @return the grid rows in the response envelope
+     * @throws InvalidDocumentException if {@code type} is not an integer (→ 400, no SQL)
+     */
+    @GetMapping("/list")
+    public ApiResponse<JsonNode> speciesList(@RequestParam(required = false) String type) {
+        Integer fishType = null;
+        if (type != null && !type.isBlank()) {
+            try {
+                fishType = Integer.valueOf(type.trim());
+            } catch (NumberFormatException ex) {
+                throw new InvalidDocumentException("type must be an integer");
+            }
+        }
+        return ApiResponse.ok(queryRepository.speciesList(fishType));
+    }
+
+    /**
+     * That grid's search box (1.63.0): {@code dbo.SearchFishList} best match first, in the shape of
+     * {@link #speciesList}. Unlike {@link #search}, a blank term is allowed and matches every species, which is what
+     * the page's search button always did. The term is trimmed and capped at {@value #MAX_TERM} characters (the
+     * function's {@code varchar(64)}).
+     *
+     * @param q the search term; missing means blank
+     * @return the matching rows in the response envelope
+     */
+    @GetMapping("/list/search")
+    public ApiResponse<JsonNode> speciesSearch(@RequestParam(required = false) String q) {
+        String term = q == null ? "" : q.trim();
+        if (term.length() > MAX_TERM) {
+            term = term.substring(0, MAX_TERM);
+        }
+        return ApiResponse.ok(queryRepository.speciesSearch(term));
     }
 
     /** Most codes or names one batch may ask for; beyond this the request is refused rather than cut. */
