@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fishfind.docapi.repo.DocumentStore;
 import com.fishfind.docapi.repo.FollowRepository;
 import com.fishfind.docapi.repo.JdbcFollowRepository;
+import com.fishfind.docapi.repo.AccountSafetyRepository;
+import com.fishfind.docapi.repo.JdbcAccountSafetyRepository;
 import com.fishfind.docapi.repo.JdbcRiverCommentRepository;
 import com.fishfind.docapi.repo.RiverCommentRepository;
 import com.fishfind.docapi.repo.JdbcSpotRepository;
@@ -375,6 +377,11 @@ public class JdbcStoreConfig {
     @Bean
     public RiverCommentRepository riverCommentRepository(JdbcTemplate jdbc, ObjectMapper objectMapper) {
         return new JdbcRiverCommentRepository(jdbc, objectMapper);
+    }
+
+    @Bean
+    public AccountSafetyRepository accountSafetyRepository(JdbcTemplate jdbc) {
+        return new JdbcAccountSafetyRepository(jdbc);
     }
 
     /**

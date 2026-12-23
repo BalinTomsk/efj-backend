@@ -2384,6 +2384,30 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
     </div>
   </section>
 
+  <section class="block" id="account-safety">
+    <div class="block-head">
+      <h2 class="display">Account deletion &amp; reports</h2>
+      <span class="tag">AccountDeletionController &middot; ContentReportController</span>
+    </div>
+    <p class="prose" style="margin-bottom:18px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;16, docapi 1.69.0 &mdash; not yet deployed.</strong> For the envfish-droid app (P4-04). Both routes are <strong>signed-in only</strong> (<code>X-Fish-User</code>, else <code>401 sign_in_required</code>) and <code>no-store</code>. Completing a deletion and removing a reported item are administrator actions on fishfind.info; there is no route for them.</p>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/account/deletion</span></div>
+        <span class="specimen-label">ask for your own account to be deleted &mdash; 1.69.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">JSON <code>{"confirm": true}</code>, else <code>400</code>. The account is disabled at once and an administrator erases its data within 30 days. Returns <code>{requested: true, completeWithinDays: 30}</code>. The account is always the caller&rsquo;s: nothing in the body names one. An administrator&rsquo;s account &rArr; <code>409 admin_account</code>.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/report</span></div>
+        <span class="specimen-label">report another angler&rsquo;s comment or shared catch &mdash; 1.69.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">JSON <code>{"kind": "comment" | "catch", "id": "&lt;guid&gt;", "reason": "&hellip;"}</code>; <code>reason</code> is optional, at most 500 characters. Returns <code>{reported: true}</code>, also for a repeated report. The item stays visible until an administrator removes it. Deleted, private or unknown item &rArr; <code>404</code>; your own &rArr; <code>409 own_content</code>; the 21st report of one account in a UTC day &rArr; <code>429 too_many_reports</code>.</p></div>
+    </div>
+  </section>
+
   <section class="block" id="waterlist">
     <div class="block-head">
       <h2 class="display">Water list</h2>
