@@ -533,6 +533,28 @@ administrator actions on the website (`Editor/Moderation.aspx`); docapi has no r
 **Deploy order:** envfish-db's `account_deletion`, `content_report`, their four procedures, two functions and the guard
 in `sp_add_catch_memo` on the database first, confirmed from a fresh read of production, then this version.
 
+### Push devices — `/api/v1/push/device` (1.71.0)
+
+`PushDeviceController` + `PushDeviceRepository` (`InMemoryPushDeviceRepository` default / `JdbcPushDeviceRepository`
+jdbc): which phones get an account's push alerts, for envfish-droid P2-15. Nothing is sent yet (P2-16).
+**Signed-in only** (`X-Fish-User`, else `401 sign_in_required`), `Cache-Control: no-store`. The body is
+`{"token": "<FCM registration token>"}`: 32–4096 printable ASCII characters without spaces, quotes or apostrophes, else 400 before
+SQL. Nothing in the body names an account.
+
+**The token is never logged and never sent back**, not in an error either. The controller takes the body as text and
+parses it itself, because Spring's message for malformed JSON quotes the body.
+
+| Verb | Path | Status | Notes |
+|------|------|--------|-------|
+| `POST` | `/api/v1/push/device` | 200 | `EXEC dbo.sp_push_device_set` ⇒ `{registered: true}`. A token another account had moves to the caller. Repeating is harmless. An account keeps the 10 devices it registered last; an 11th replaces the one registered longest ago. `-3` (no live account) ⇒ 401 |
+| `POST` | `/api/v1/push/device/remove` | 200 | `EXEC dbo.sp_push_device_remove` ⇒ `{registered: false}`, also when the caller had no such device. A token that moved to another account stays there. A POST because the edges pass GET, POST and PATCH only |
+
+A deletion request (`/account/deletion`) deletes the account's devices in the database at once.
+
+**Deploy order:** envfish-db's `push_device`, `sp_push_device_set` and `sp_push_device_remove` on the database first,
+confirmed from a fresh read of production, then this version: a missing object opens the shared `sqlBreaker` for every
+SQL endpoint.
+
 ### Water-body comments — `/api/v1/river/comments` (1.57.0)
 
 `RiverCommentController` + `RiverCommentRepository` (`InMemoryRiverCommentRepository` default /
