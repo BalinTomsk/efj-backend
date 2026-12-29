@@ -25,6 +25,11 @@ public class InMemoryRegulationQueryRepository implements RegulationQueryReposit
     }
 
     @Override
+    public JsonNode allForLake(String lakeId) {
+        return null;
+    }
+
+    @Override
     public JsonNode region(String country, String state) {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("country", country);

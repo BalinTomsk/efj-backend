@@ -2,6 +2,14 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-29: **1.72.0 (not deployed) — `GET /api/v1/river/regulation/{guid}/all`, every rule that applies to a water body.**
+  Zone rules had no route in the row format the Android app reads. The new route returns the water body's own rules, its
+  zones', its province / state's and its country's, in the rows of `/river/regulation/{guid}` plus `level` (1 water body,
+  2 zone, 3 province / state, 4 country): the rules of the website's Regulations tab, with the slot limits, day flags and
+  group ids that route leaves out. Backed by the new `dbo.fn_lake_regulation_all_json` (envfish-db), which is on
+  production since 2026-12-29. Malformed GUID ⇒ 400 with no SQL, unknown ⇒ 404. mproxy and cproxy forward it
+  with no change. `/river/regulation/{guid}` is unchanged. Tests: `RegulationControllerTest` (+3).
+
 - 2026-12-29: **1.71.0 (deployed 2026-12-29) — phones that get push alerts.** `POST /api/v1/push/device` and
   `POST /api/v1/push/device/remove`, both `{token}` (the phone's FCM registration token), signed-in only, for envfish-droid
   P2-15. Backed by envfish-db's new `push_device` and its two procedures, which **must be applied before this version is
