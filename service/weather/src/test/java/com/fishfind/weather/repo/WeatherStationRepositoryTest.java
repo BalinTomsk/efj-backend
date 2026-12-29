@@ -50,8 +50,20 @@ class WeatherStationRepositoryTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void claimsStationsWithCountryProviderAndLimit() {
+        StationRef expected = new StationRef("MLI-1", 1.0, 2.0, "WA");
+        when(jdbc.query(eq("CALL sp_station_weather_claim(?, ?, ?)"), any(RowMapper.class),
+                eq("US"), eq("weather-gov"), eq(900))).thenReturn(List.of(expected));
+
+        assertThat(repository.claimStationsForForecast("US", "weather-gov", 900)).containsExactly(expected);
+    }
+
+    @Test
     void rejectsANonPositiveLimit() {
         assertThatThrownBy(() -> repository.findSupportedStations("US", 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> repository.claimStationsForForecast("US", "weather-gov", 0))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

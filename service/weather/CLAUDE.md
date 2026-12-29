@@ -75,8 +75,9 @@ to verify the fix; run `mssql\UNIT_TESTS\autorun.bat`). That file lives in the s
   functional copy of the C# twin `efcs-backend/service/weather` 11.0.0 (env_service plan,
   `efcs-backend/service/env_service/docs/env_service_plan.md`). Both run at once against the same providers and the
   same envdata; nothing here reads or writes SQL Server any more.
-- Load each provider's stations from envdata (`sp_station_weather_due(country, limit)`, a random sample of
-  `v_station_weather_due`; the limit is the provider's remaining daily budget).
+- Load each provider's stations from envdata; the limit is the provider's remaining daily budget. A provider that delivers
+  a forecast claims them (`sp_station_weather_claim(country, provider, limit)`): the oldest forecast first, different
+  stations for each run. The others take a random sample (`sp_station_weather_due(country, limit)`).
 - Fetch each provider's forecast/observation, convert where a converter exists (Open-Meteo, Visual Crossing,
   Weather.gov) to the canonical `fishfind.weather.forecast/v1` envelope, and save it with
   `sp_weather_save(mli, type, json)`: envdata keeps the raw document and shreds the envelope into `weather_day`
@@ -325,7 +326,7 @@ logging:
 
 ### Per-cycle loop
 
-1. Load stations for the worker country (`US` or `CA`): `CALL sp_station_weather_due(country, limit)`, limit = the provider's remaining daily budget.
+1. Load stations for the worker country (`US` or `CA`): `CALL sp_station_weather_claim(country, provider, limit)` for a forecast provider, else (and for a single-station request) `CALL sp_station_weather_due(country, limit)`; limit = the provider's remaining daily budget.
 2. Compute target delay: `max(8_hours_ms / stationCount, 2000)`. If count ≤ 1, use `2000 ms`.
 3. For each station (unless stopping): `process()` → tally `PROCESSED/SKIPPED/FAILED` → sleep `(targetDelay - actualProcessingTime)` (skip if negative).
 4. **Post-processing gate** (`maybeRunPostProcessing`): with `attempted = processed + failed`, if `attempted > 0 && failed/attempted > weather.worker.post-processing.max-failure-rate` → log **ERROR** and **skip** post-processing (the cycle is not recorded in `job_run`, so env_service does not recompute probabilities from partial data); otherwise `runAfterStationProcessing(provider, country, started, processed, failed)`. Skipped (no-feed) stations never block post-processing.
@@ -374,6 +375,7 @@ logging:
 ## Station query (`WeatherStationRepository`)
 
 ```sql
+CALL sp_station_weather_claim(?, ?, ?)                           -- country, provider, limit; oldest forecast first
 CALL sp_station_weather_due(?, ?)                                -- country, limit; random sample, flag DESC
 SELECT COUNT(1) FROM v_station_weather_due WHERE country = ?     -- sizes the day's budget
 ```

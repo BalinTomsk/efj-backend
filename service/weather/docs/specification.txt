@@ -23,8 +23,10 @@ GOAL
   functional copy of the C# twin efcs-backend/service/weather 11.0.0 (env_service plan,
   efcs-backend/service/env_service/docs/env_service_plan.md); both run at once against the same providers and the
   same envdata. Every call is an envdata view read or a CALL; no table is touched directly.
-- Load each provider's stations from envdata: CALL sp_station_weather_due(country, limit) (a random sample of
-  v_station_weather_due, port of MSSQL vwWeatherForecastToDay); limit = the provider's remaining daily budget.
+- Load each provider's stations from envdata: CALL sp_station_weather_claim(country, provider, limit) for a
+  provider that delivers a forecast (weather-gov, open, visual-crossing): the oldest forecast first, different stations
+  for each run. Other providers and a single-station request: CALL sp_station_weather_due(country, limit), a random
+  sample. Both read v_station_weather_due; limit = the provider's remaining daily budget.
 - Fetch the GRIDPOINT FORECAST from Weather.gov for US stations: /points/{lat},{lon} gives the
   grid cell's forecast URL, then that URL with units=si. Two calls per station; the forecast URL
   is not derivable from a coordinate. (Was /stations/{id}/observations/latest, which is current
@@ -371,7 +373,8 @@ Graceful shutdown
   - If a stop is requested mid-cycle the loop breaks and post-processing is SKIPPED.
 
 Per-cycle loop
-  1. Load stations for the worker country (US or CA): CALL sp_station_weather_due(country, limit),
+  1. Load stations for the worker country (US or CA): CALL sp_station_weather_claim(country, provider,
+     limit) for a forecast provider, else CALL sp_station_weather_due(country, limit);
      limit = the provider's remaining daily budget.
   2. Compute target delay: max(8_hours_ms / stationCount, 2000). If count <= 1, use 2000 ms.
   3. For each station (unless stopping): process() → tally PROCESSED/SKIPPED/FAILED →
@@ -482,7 +485,8 @@ Retention: recentIncidents() returns and keeps only incidents detected within th
 
 STATION QUERY (WeatherStationRepository)
 -----------------------------------------
-  CALL sp_station_weather_due(?, ?)                              -- country, limit
+  CALL sp_station_weather_claim(?, ?, ?)                         -- country, provider, limit; oldest forecast first
+  CALL sp_station_weather_due(?, ?)                              -- country, limit; random sample
   SELECT COUNT(1) FROM v_station_weather_due WHERE country = ?   -- countSupportedStations
 
 StationWorker starts one pass loop per provider/country and passes the provider's remaining daily budget as the

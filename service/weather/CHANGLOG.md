@@ -4,6 +4,22 @@ All notable changes for this service must be recorded in this file.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-28 (LIVE on debian-jnode 2026-12-28)
+
+Needs `sp_station_weather_claim` in envdata (envfish-db `mysql/envdata`): apply that first, or every forecast cycle fails.
+
+### Fixed
+- **US stations with fish and no current forecast.** Each run took its stations at random, so the daily runs (Java and C#
+  Weather.gov, Visual Crossing) overlapped and some stations waited over a week. A run of a provider that delivers a
+  forecast (`weather-gov`, `open`, `visual-crossing`) now claims its stations with `sp_station_weather_claim`: the oldest
+  forecast first, and different stations for each run. Google Weather, Wunderground and Weather Canada return current
+  conditions and keep the random sample (`sp_station_weather_due`), and so does a single-station request.
+  New `WeatherStationRepository.claimStationsForForecast`. The same change is in the C# twin.
+
+### Tests
+- `StationWorkerTest` and `WeatherStationRepositoryTest`: a forecast run claims, a single-station request does not, and only
+  the three forecast providers do. `WeatherEngineTest` runs the claim on a real MySQL. 203 tests.
+
 ## [2.0.0] - 2026-11-25 (built, not deployed)
 
 The weather data leaves SQL Server: this service now writes the MySQL `envdata` database on debian-mysql, as a
