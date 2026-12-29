@@ -2,6 +2,12 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-29: **1.71.0 (deployed 2026-12-29) — phones that get push alerts.** `POST /api/v1/push/device` and
+  `POST /api/v1/push/device/remove`, both `{token}` (the phone's FCM registration token), signed-in only, for envfish-droid
+  P2-15. Backed by envfish-db's new `push_device` and its two procedures, which **must be applied before this version is
+  deployed**. The token is in no log and no answer. Nothing is sent yet (P2-16). `PushDeviceRepository` (+ Jdbc /
+  InMemory). Tests: `PushDeviceControllerTest` (7), `PushDeviceRepositoryTest` (4).
+
 - 2026-12-22: **1.70.0 (live since 2026-12-29) — deleted water-body comments are removed for good after 30 days.** New
   `DeletedCommentPurger`: 2 minutes after the start and then every 6 hours it runs `dbo.sp_lake_comment_purge 30`
   (envfish-db, new, with the new column `lake_comment.lake_comment_deleted_utc`), which **must be applied before this
