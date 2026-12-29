@@ -51,6 +51,7 @@ import com.fishfind.docapi.repo.RiverFishCommandRepository;
 import com.fishfind.docapi.repo.RiverLinkCommandRepository;
 import com.fishfind.docapi.repo.RiverQueryRepository;
 import com.fishfind.docapi.repo.NewsAdminCommandRepository;
+import com.fishfind.docapi.repo.DeletedCommentPurger;
 import com.fishfind.docapi.repo.NewsCacheEvictor;
 import com.fishfind.docapi.repo.NewsDocumentCache;
 import com.fishfind.docapi.repo.CsNewsClient;
@@ -377,6 +378,12 @@ public class JdbcStoreConfig {
     @Bean
     public RiverCommentRepository riverCommentRepository(JdbcTemplate jdbc, ObjectMapper objectMapper) {
         return new JdbcRiverCommentRepository(jdbc, objectMapper);
+    }
+
+    /** Hard-deletes comments 30 days after their deletion (1.70.0, {@code dbo.sp_lake_comment_purge}), on a timer. */
+    @Bean
+    public DeletedCommentPurger deletedCommentPurger(JdbcTemplate jdbc) {
+        return new DeletedCommentPurger(jdbc);
     }
 
     @Bean

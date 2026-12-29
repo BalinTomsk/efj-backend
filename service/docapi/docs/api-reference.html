@@ -2380,7 +2380,7 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
         <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/river/comments/{guid}/{commentId}/delete</span></div>
         <span class="specimen-label">delete your own comment &mdash; 1.57.0</span>
       </div>
-      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">Its author, or an admin, deletes it (soft: kept in the database, gone from the list): <code>{guid, commentId, deleted: true}</code>. Another account&rsquo;s comment &rArr; <code>403 not_your_comment</code>; no such comment on that water body (or already deleted) &rArr; <code>404</code>.</p></div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">Its author, or an admin, deletes it (gone from the list at once, removed from the database after 30 days): <code>{guid, commentId, deleted: true}</code>. Another account&rsquo;s comment &rArr; <code>403 not_your_comment</code>; no such comment on that water body (or already deleted) &rArr; <code>404</code>.</p></div>
     </div>
   </section>
 
