@@ -22,6 +22,16 @@ public interface RegulationQueryRepository {
     JsonNode lakeRegulation(String lakeId);
 
     /**
+     * Every rule that applies to this water body: its own, its zones', its province / state's and its
+     * country's, in the row shape of {@link #lakeRegulation} plus {@code level} (1 water body, 2 zone,
+     * 3 province / state, 4 country). Backed by {@code dbo.fn_lake_regulation_all_json} (1.72.0).
+     *
+     * @param lakeId the water body's GUID
+     * @return the document as a JSON tree, or {@code null} if no water body exists for the id
+     */
+    JsonNode allForLake(String lakeId);
+
+    /**
      * Region-scoped regulation rows for one country, or one country+state — two different,
      * non-overlapping sets, not a country-wide roll-up of every province's rules. Backed by
      * {@code dbo.fn_region_regulation_json}.

@@ -669,6 +669,7 @@ guards, not cached).
 | Endpoint | SQL | Notes |
 |----------|-----|-------|
 | `GET /api/v1/river/regulation/{guid}` | `SELECT dbo.fn_lake_regulation_json(?)` | This water body's OWN regulation rows only — never the region/zone rules that also apply to it. Pre-existing per-tab admin "Save JSON" export function (2026-08-13 rollout), **extended 2026-08-25** to also emit the new `country` field. `NULL` ⇒ 404. |
+| `GET /api/v1/river/regulation/{guid}/all` | `SELECT dbo.fn_lake_regulation_all_json(?)` | 1.72.0: every rule that applies (own, zone, province / state, country) in the same row shape plus `level` 1-4; which rules apply is `fn_lake_regulation_view_rules`, as on the website. Malformed guid ⇒ 400, `NULL` ⇒ 404. |
 | `PATCH /api/v1/river/regulation/{guid}` | `EXEC dbo.sp_regulation_upsert ?` | `lakeId` always taken from the path (overrides anything the body sends) and `zoneId` stripped, so this route can only write the water-body scope. See the upsert contract below. |
 | `GET /api/v1/region/regulation/{country}` | `SELECT dbo.fn_region_regulation_json(?, NULL)` | Whole-country rules — rows with **no** state at all, not a roll-up of every province. Never 404 (an unrecognized country just yields an empty `regulations` array). Non-two-letter `country` ⇒ 400. |
 | `GET /api/v1/region/regulation/{country}/{state}` | `SELECT dbo.fn_region_regulation_json(?, ?)` | Province/state-wide rules — a *different*, non-overlapping row set from the country-only route. Same 400/never-404 rules. |
@@ -1054,7 +1055,7 @@ set `NVD_API_KEY`). Kept out of the default lifecycle.
   unknown lake, 400 empty object, 400 missing/array body for each PATCH) — the 400 cases across every
   PATCH endpoint also assert the repository is never called, i.e. validation happens before any SQL.
 - `RegulationControllerTest` — `@WebMvcTest(RegulationController.class)`, `@MockBean`
-  `RegulationQueryRepository` + `RegulationCommandRepository` (11): `GET /river/regulation/{guid}` (200
+  `RegulationQueryRepository` + `RegulationCommandRepository` (14; 1.72.0: `/river/regulation/{guid}/all` 200 / 404 / 400): `GET /river/regulation/{guid}` (200
   doc / 404 unknown), `PATCH /river/regulation/{guid}` (200 result envelope — an `ArgumentCaptor`
   asserts `lakeId` is injected from the path and `zoneId` stripped even when the body supplies both,
   400 missing/array body), `GET /region/regulation/{country}` and `.../{country}/{state}` (null-vs-set

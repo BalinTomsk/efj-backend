@@ -58,6 +58,37 @@ class RegulationControllerTest {
                 .andExpect(jsonPath("$.error.code").value("not_found"));
     }
 
+    // ---- GET /river/regulation/{guid}/all ----
+
+    @Test
+    void allRulesReturnEveryLevelInTheEnvelope() throws Exception {
+        when(queryRepository.allForLake("0c5343a8-849c-20c3-f4d1-0003eb237498")).thenReturn(
+                objectMapper.readTree("{\"lakeName\":\"Undersill Lake\",\"regulations\":["
+                        + "{\"level\":1,\"zoneId\":null},{\"level\":2,\"zoneId\":10}]}"));
+
+        mockMvc.perform(get("/api/v1/river/regulation/0c5343a8-849c-20c3-f4d1-0003eb237498/all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.regulations[0].level").value(1))
+                .andExpect(jsonPath("$.data.regulations[1].zoneId").value(10));
+        verify(queryRepository, never()).lakeRegulation(anyString());
+    }
+
+    @Test
+    void allRulesOfAnUnknownWaterBodyAre404() throws Exception {
+        when(queryRepository.allForLake("00000000-0000-0000-0000-000000000000")).thenReturn(null);
+
+        mockMvc.perform(get("/api/v1/river/regulation/00000000-0000-0000-0000-000000000000/all"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+    }
+
+    @Test
+    void allRulesWithAMalformedGuidAre400WithoutSql() throws Exception {
+        mockMvc.perform(get("/api/v1/river/regulation/not-a-guid/all"))
+                .andExpect(status().isBadRequest());
+        verify(queryRepository, never()).allForLake(anyString());
+    }
+
     // ---- PATCH /river/regulation/{guid} ----
 
     @Test

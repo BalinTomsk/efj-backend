@@ -2136,7 +2136,7 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
       <h2 class="display">Regulation</h2>
       <span class="tag">RegulationController · /api/v1/river/regulation, /api/v1/region/regulation</span>
     </div>
-    <p class="prose" style="margin-bottom:22px;">Two of the three scopes <code>Editor/LakeRegulation.aspx</code>'s single "regulation dialog" edits through one <code>dbo.regulations</code> table — water-body rules and region (country/state) rules; zone-scoped rules have no dedicated endpoint yet. <strong>There is no separate INSERT verb</strong> — every PATCH below upserts by identity: a body matching nothing existing inserts (<code>action:"inserted"</code>), one matching an existing row updates it in place (<code>action:"updated"</code>). This keeps the whole feature on cproxy's existing <code>GET</code>/<code>PATCH</code>-only allow-list, so it ships with <strong>no cproxy change</strong>. The identifying fields (<code>lakeId</code>, or <code>country</code>/<code>state</code>) always come from the URL, never the body — a caller can't accidentally write to a different scope than the route they called. A validation failure (missing <code>year</code>, an unknown <code>lakeId</code>/<code>fishId</code>, or <code>zoneId</code>+<code>lakeId</code> both set) is a <code>200</code> with an inline <code>error</code>, the same graceful contract as <code>sp_lake_description_update</code>'s malformed-JSON path — not a <code>4xx</code>.</p>
+    <p class="prose" style="margin-bottom:22px;">Two of the three scopes <code>Editor/LakeRegulation.aspx</code>'s single "regulation dialog" edits through one <code>dbo.regulations</code> table — water-body rules and region (country/state) rules; zone-scoped rules are read through <code>/all</code> and have no write endpoint. <strong>There is no separate INSERT verb</strong> — every PATCH below upserts by identity: a body matching nothing existing inserts (<code>action:"inserted"</code>), one matching an existing row updates it in place (<code>action:"updated"</code>). This keeps the whole feature on cproxy's existing <code>GET</code>/<code>PATCH</code>-only allow-list, so it ships with <strong>no cproxy change</strong>. The identifying fields (<code>lakeId</code>, or <code>country</code>/<code>state</code>) always come from the URL, never the body — a caller can't accidentally write to a different scope than the route they called. A validation failure (missing <code>year</code>, an unknown <code>lakeId</code>/<code>fishId</code>, or <code>zoneId</code>+<code>lakeId</code> both set) is a <code>200</code> with an inline <code>error</code>, the same graceful contract as <code>sp_lake_description_update</code>'s malformed-JSON path — not a <code>4xx</code>.</p>
 
     <div class="endpoint">
       <div class="specimen-tag">
@@ -2161,6 +2161,16 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-get">GET</span><span class="path mono">/api/v1/river/regulation/<span class="param">{guid}</span>/all</span></div>
+        <span class="specimen-label">every rule that applies to this water body</span>
+      </div>
+      <div class="endpoint-body">
+        <p class="prose" style="margin:2px 0 14px;">Backed by <code>dbo.fn_lake_regulation_all_json</code> (1.72.0). The rows of the route above plus <code>level</code>: 1 the water body's own rule, 2 its zone's, 3 its province / state's, 4 its country's. Newest year first, then the closest level. Zone, province and country rules about a species appear only when that species is on the water body. Malformed guid → <code>400</code>, unknown guid → <code>404</code>.</p>
       </div>
     </div>
 

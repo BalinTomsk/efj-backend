@@ -17,6 +17,7 @@ import java.util.List;
 public class JdbcRegulationQueryRepository implements RegulationQueryRepository {
 
     static final String LAKE_SQL = "SELECT dbo.fn_lake_regulation_json(?)";
+    static final String ALL_SQL = "SELECT dbo.fn_lake_regulation_all_json(?)";
     static final String REGION_SQL = "SELECT dbo.fn_region_regulation_json(?, ?)";
 
     private final JdbcTemplate jdbc;
@@ -40,6 +41,21 @@ public class JdbcRegulationQueryRepository implements RegulationQueryRepository 
     @SuppressWarnings("unused")
     public JsonNode lakeRegulationFallback(String lakeId, Throwable ex) {
         throw new RuntimeException("SQL lake-regulation query failed for id " + lakeId, ex);
+    }
+
+    @Override
+    @Retry(name = "sqlRetry")
+    @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "allForLakeFallback")
+    public JsonNode allForLake(String lakeId) {
+        List<String> rows = jdbc.query(ALL_SQL, ps -> ps.setString(1, lakeId), (rs, i) -> rs.getString(1));
+        String json = rows.isEmpty() ? null : rows.get(0);
+        return (json == null || json.isBlank()) ? null : parse(json);
+    }
+
+    /** Circuit-breaker fallback for {@link #allForLake}. */
+    @SuppressWarnings("unused")
+    public JsonNode allForLakeFallback(String lakeId, Throwable ex) {
+        throw new RuntimeException("SQL all-levels regulation query failed for id " + lakeId, ex);
     }
 
     @Override

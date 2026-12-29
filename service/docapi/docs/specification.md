@@ -268,11 +268,12 @@ already exists in `envfish-db`; see [Data access](#data-access)):
 `dbo.fn_region_regulation_json` / `dbo.sp_regulation_upsert`; see [Data access](#data-access)). Covers
 two of the three scopes `Editor/LakeRegulation.aspx`'s single "regulation dialog" edits through one
 `dbo.regulations` table (water-body and region/country-state; zone-scoped rules have no dedicated
-endpoint yet):
+write endpoint; `/all` reads them):
 
 | Verb | Path | Success status | Response `data` |
 |------|------|----------------|-----------------|
 | `GET` | `/api/v1/river/regulation/{guid}` | 200 | this water body's own regulation rows (`{guid, lakeName, regulations:[...]}`); 404 if the guid is unknown |
+| `GET` | `/api/v1/river/regulation/{guid}/all` | 200 | **1.72.0** — every rule that applies to the water body: the rows above plus `level` (1 water body, 2 zone, 3 province / state, 4 country), newest year first, then the closest level; all years. Zone, province and country rules about a species only when that species is on the water body. `dbo.fn_lake_regulation_all_json`. 400 on a malformed guid, before SQL; 404 if unknown |
 | `PATCH` | `/api/v1/river/regulation/{guid}` | 200 | `{ id, action, scope }` on success, or `{id:null, action:null, error}` on a validation failure; 400 on a malformed/missing body |
 | `GET` | `/api/v1/region/regulation/{country}` | 200 | whole-country rules, no specific state (`{country, state:null, regulations:[...]}`); never 404 — an unrecognized country returns an empty array |
 | `GET` | `/api/v1/region/regulation/{country}/{state}` | 200 | province/state-wide rules (`{country, state, regulations:[...]}`); never 404 |
