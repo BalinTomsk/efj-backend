@@ -387,6 +387,7 @@
     <a href="#station" class="stub"><span class="n">○</span>Station</a>
     <a href="#catch" class="impl"><span class="n">●</span>Catch log</a>
     <a href="#comments" class="impl"><span class="n">●</span>Comments</a>
+    <a href="#push-device" class="impl"><span class="n">●</span>Push devices</a>
     <a href="#waterlist" class="impl"><span class="n">●</span>Water list</a>
     <a href="#ipblock" class="impl"><span class="n">●</span>IP ban check</a>
     <a href="#access">Access &amp; errors</a>
@@ -2405,6 +2406,30 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
         <span class="specimen-label">report another angler&rsquo;s comment or shared catch &mdash; 1.69.0</span>
       </div>
       <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">JSON <code>{"kind": "comment" | "catch", "id": "&lt;guid&gt;", "reason": "&hellip;"}</code>; <code>reason</code> is optional, at most 500 characters. Returns <code>{reported: true}</code>, also for a repeated report. The item stays visible until an administrator removes it. Deleted, private or unknown item &rArr; <code>404</code>; your own &rArr; <code>409 own_content</code>; the 21st report of one account in a UTC day &rArr; <code>429 too_many_reports</code>.</p></div>
+    </div>
+  </section>
+
+  <section class="block" id="push-device">
+    <div class="block-head">
+      <h2 class="display">Push devices</h2>
+      <span class="tag">PushDeviceController</span>
+    </div>
+    <p class="prose" style="margin-bottom:18px; padding:12px 14px; border-left:4px solid #1565C0; background:rgba(21,101,192,.07);"><strong>NEW 2026&#8209;12&#8209;29, docapi 1.71.0 &mdash; not yet deployed.</strong> Which phones get an account&rsquo;s push alerts, for the envfish-droid app (P2-15); nothing is sent yet. Both routes are <strong>signed-in only</strong> (<code>X-Fish-User</code>, else <code>401 sign_in_required</code>) and <code>no-store</code>. Body: JSON <code>{"token": "&hellip;"}</code>, the phone&rsquo;s FCM registration token, 32&ndash;4096 printable ASCII characters without spaces, quotes or apostrophes, else <code>400 invalid_document</code>. The token is never logged and never sent back.</p>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/push/device</span></div>
+        <span class="specimen-label">send my alerts to this phone &mdash; 1.71.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">Returns <code>{registered: true}</code>, also when repeated. A token another account had moves to the caller. An account keeps the 10 devices it registered last; an 11th replaces the one registered longest ago. An account that is no longer live &rArr; <code>401</code>.</p></div>
+    </div>
+
+    <div class="endpoint">
+      <div class="specimen-tag">
+        <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/push/device/remove</span></div>
+        <span class="specimen-label">no more alerts on this phone &mdash; 1.71.0</span>
+      </div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">Returns <code>{registered: false}</code>, also when the caller had no such device. A token that moved to another account stays there.</p></div>
     </div>
   </section>
 

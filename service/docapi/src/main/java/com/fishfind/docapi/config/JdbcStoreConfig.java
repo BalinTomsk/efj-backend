@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fishfind.docapi.repo.DocumentStore;
 import com.fishfind.docapi.repo.FollowRepository;
 import com.fishfind.docapi.repo.JdbcFollowRepository;
+import com.fishfind.docapi.repo.JdbcPushDeviceRepository;
+import com.fishfind.docapi.repo.PushDeviceRepository;
 import com.fishfind.docapi.repo.AccountSafetyRepository;
 import com.fishfind.docapi.repo.JdbcAccountSafetyRepository;
 import com.fishfind.docapi.repo.JdbcRiverCommentRepository;
@@ -372,6 +374,12 @@ public class JdbcStoreConfig {
     @Bean
     public FollowRepository followRepository(JdbcTemplate jdbc, ObjectMapper objectMapper) {
         return new JdbcFollowRepository(jdbc, objectMapper);
+    }
+
+    /** Push devices (1.71.0, {@code dbo.push_device}), a bean so Resilience4j can proxy it. */
+    @Bean
+    public PushDeviceRepository pushDeviceRepository(JdbcTemplate jdbc) {
+        return new JdbcPushDeviceRepository(jdbc);
     }
 
     /** Water-body comments (1.57.0, {@code dbo.lake_comment}), a bean so Resilience4j can proxy it. */
