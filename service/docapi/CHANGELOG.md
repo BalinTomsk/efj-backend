@@ -2,7 +2,7 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
-- 2026-12-29: **1.71.0 (not deployed) — phones that get push alerts.** `POST /api/v1/push/device` and
+- 2026-12-29: **1.71.0 (deployed 2026-12-29) — phones that get push alerts.** `POST /api/v1/push/device` and
   `POST /api/v1/push/device/remove`, both `{token}` (the phone's FCM registration token), signed-in only, for envfish-droid
   P2-15. Backed by envfish-db's new `push_device` and its two procedures, which **must be applied before this version is
   deployed**. The token is in no log and no answer. Nothing is sent yet (P2-16). `PushDeviceRepository` (+ Jdbc /
