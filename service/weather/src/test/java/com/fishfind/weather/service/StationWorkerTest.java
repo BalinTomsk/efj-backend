@@ -71,6 +71,10 @@ class StationWorkerTest {
             int limit = invocation.getArgument(1);
             return THREE_STATIONS.subList(0, Math.min(limit, THREE_STATIONS.size()));
         });
+        when(stationRepository.claimStationsForForecast(anyString(), anyString(), anyInt())).thenAnswer(invocation -> {
+            int limit = invocation.getArgument(2);
+            return THREE_STATIONS.subList(0, Math.min(limit, THREE_STATIONS.size()));
+        });
         when(usageTracker.snapshot(anyString(), any(LocalDate.class), anyInt())).thenAnswer(invocation ->
                 new WeatherApiUsageTracker.UsageSnapshot(0, invocation.getArgument(2), invocation.getArgument(2), true));
         when(usageTracker.tryConsume(anyString(), any(LocalDate.class), anyInt())).thenReturn(true);
@@ -127,6 +131,34 @@ class StationWorkerTest {
     }
 
     @Test
+    void forecastRunClaimsItsStationsSoOtherRunsTakeDifferentOnes() throws Exception {
+        when(weatherGovProcessor.process(any(), anyString())).thenReturn(ProcessingOutcome.PROCESSED);
+
+        worker.runOnce(null);
+
+        verify(stationRepository).claimStationsForForecast("US", "weather-gov", 900);
+        verify(stationRepository, never()).findSupportedStations(anyString(), anyInt());
+    }
+
+    @Test
+    void singleStationRequestClaimsNothing() throws Exception {
+        // It loads a whole page to find one station. Claiming that page would hide those stations from the real runs.
+        when(weatherGovProcessor.process(any(), anyString())).thenReturn(ProcessingOutcome.PROCESSED);
+
+        worker.runOnce("MLI-2");
+
+        verify(stationRepository, never()).claimStationsForForecast(anyString(), anyString(), anyInt());
+        verify(stationRepository).findSupportedStations("US", 3);
+    }
+
+    @Test
+    void onlyProvidersThatDeliverAForecastClaim() {
+        // Google Weather, Wunderground and Weather Canada return current conditions, so a claim by them would take a
+        // station's turn and leave it without a forecast.
+        assertThat(StationWorker.forecastProviders()).containsExactlyInAnyOrder("weather-gov", "open", "visual-crossing");
+    }
+
+    @Test
     void runOnceFiltersToRequestedStation() throws Exception {
         when(weatherGovProcessor.process(any(), anyString())).thenReturn(ProcessingOutcome.PROCESSED);
 
@@ -171,7 +203,7 @@ class StationWorkerTest {
         StationWorker.RunResult result = worker.runOnce(null);
 
         assertThat(result.processedStations()).isEqualTo(2);
-        verify(stationRepository).findSupportedStations("US", 2);
+        verify(stationRepository).claimStationsForForecast("US", "weather-gov", 2);
         verify(weatherGovProcessor).process(THREE_STATIONS.get(0), "US");
         verify(weatherGovProcessor).process(THREE_STATIONS.get(1), "US");
         verify(weatherGovProcessor, never()).process(THREE_STATIONS.get(2), "US");
@@ -188,6 +220,7 @@ class StationWorkerTest {
         assertThat(result.processedStations()).isZero();
         assertThat(result.failedStations()).isZero();
         verify(stationRepository, never()).findSupportedStations(anyString(), anyInt());
+        verify(stationRepository, never()).claimStationsForForecast(anyString(), anyString(), anyInt());
         verify(weatherGovProcessor, never()).process(any(), anyString());
         verify(postProcessing).runAfterStationProcessing(anyString(), anyString(), any(), anyInt(), anyInt());
     }

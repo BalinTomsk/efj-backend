@@ -146,6 +146,11 @@ class WeatherEngineTest {
         List<StationRef> due = stations.findSupportedStations("CA", 100_000);
         assertThat(due).anyMatch(s -> s.mli().equals(MLI) && "ON".equals(s.state()));
 
+        List<StationRef> claimed = stations.claimStationsForForecast("CA", "open", 100_000);
+        assertThat(claimed).contains(new StationRef(MLI, 45, -79, "ON"));
+        assertThat(admin.queryForObject("SELECT provider FROM weather_claim WHERE station_id = ?", String.class, SID))
+                .isEqualTo("open");
+
         assertThat(nws.find(MLI)).isEmpty();
         nws.save(MLI, 45, -79, null);
         assertThat(nws.find(MLI)).hasValueSatisfying(c -> assertThat(c.stationId()).isNull());

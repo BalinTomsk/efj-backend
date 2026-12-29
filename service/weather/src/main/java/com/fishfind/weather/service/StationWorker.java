@@ -35,22 +35,22 @@ public class StationWorker implements ApplicationRunner {
     private static final String DEFAULT_COUNTRY = "US";
     private static final WorkerDefinition WEATHER_GOV_US = new WorkerDefinition(
             "weather-gov", "Weather.gov", "US",
-            new StationRef("KNYC", 40.7128, -74.0060, "NY"));
+            new StationRef("KNYC", 40.7128, -74.0060, "NY"), true);
     private static final WorkerDefinition OPEN_METEO_CA = new WorkerDefinition(
             "open", "Open-Meteo", "CA",
-            new StationRef("STARTUP-OPEN-CA", 43.6532, -79.3832, "ON"));
+            new StationRef("STARTUP-OPEN-CA", 43.6532, -79.3832, "ON"), true);
     private static final WorkerDefinition VISUAL_CROSSING_US = new WorkerDefinition(
             "visual-crossing", "Visual Crossing", "US",
-            new StationRef("STARTUP-VISUAL-US", 48.3060, -120.6543, "WA"));
+            new StationRef("STARTUP-VISUAL-US", 48.3060, -120.6543, "WA"), true);
     private static final WorkerDefinition GOOGLE_WEATHER_US = new WorkerDefinition(
             "google-weather", "Google Weather", "US",
-            new StationRef("STARTUP-GOOGLE-US", 48.3060, -120.6543, "WA"));
+            new StationRef("STARTUP-GOOGLE-US", 48.3060, -120.6543, "WA"), false);
     private static final WorkerDefinition WEATHER_CANADA_CA = new WorkerDefinition(
             "weather-canada", "Weather Canada", "CA",
-            new StationRef("STARTUP-WEATHER-CANADA-CA", 43.6532, -79.3832, "ON"));
+            new StationRef("STARTUP-WEATHER-CANADA-CA", 43.6532, -79.3832, "ON"), false);
     private static final WorkerDefinition WUNDERGROUND_US = new WorkerDefinition(
             "wunderground", "Wunderground", "US",
-            new StationRef("STARTUP-WUNDERGROUND-US", 48.3060, -120.6543, "WA"));
+            new StationRef("STARTUP-WUNDERGROUND-US", 48.3060, -120.6543, "WA"), false);
     private static final List<WorkerDefinition> WORKERS = List.of(
             WEATHER_GOV_US, OPEN_METEO_CA, VISUAL_CROSSING_US, GOOGLE_WEATHER_US, WEATHER_CANADA_CA,
             WUNDERGROUND_US);
@@ -58,6 +58,11 @@ public class StationWorker implements ApplicationRunner {
      * capacity so it always covers a full week no matter how many providers exist, without needing to be
      * hand-updated every time one is added or removed. */
     static final int WORKER_COUNT = WORKERS.size();
+
+    /** Provider keys whose runs claim their stations ({@link WorkerDefinition#deliversForecast()}). */
+    static List<String> forecastProviders() {
+        return WORKERS.stream().filter(WorkerDefinition::deliversForecast).map(WorkerDefinition::provider).toList();
+    }
 
     private final WeatherStationRepository stationRepository;
     private final StationProcessorOpen stationProcessorOpen;
@@ -260,9 +265,14 @@ public class StationWorker implements ApplicationRunner {
                 budget.remaining(),
                 budget.persisted());
 
-        List<StationRef> stations = stationLimit > 0
-                ? stationRepository.findSupportedStations(country, stationLimit)
-                : List.of();
+        // A forecast run claims the stations that waited longest, so the runs share one list. A single-station
+        // request loads a page only to find its station: it must not claim that page.
+        boolean wholeCountry = requestedMli == null || requestedMli.isBlank();
+        List<StationRef> stations = stationLimit <= 0
+                ? List.of()
+                : wholeCountry && worker.deliversForecast()
+                        ? stationRepository.claimStationsForForecast(country, worker.provider(), stationLimit)
+                        : stationRepository.findSupportedStations(country, stationLimit);
         log.info("Loaded supported stations. provider={} country={} count={} requestedStation={}",
                 worker.reportName(),
                 country,
@@ -667,6 +677,11 @@ public class StationWorker implements ApplicationRunner {
             String lastFailedStation) {
     }
 
-    private record WorkerDefinition(String provider, String reportName, String country, StationRef startupStation) {
+    /**
+     * One provider/country pairing. {@code deliversForecast} = its payload becomes {@code weather_day} rows; the others
+     * return current conditions only, so they must not claim a station's forecast turn.
+     */
+    private record WorkerDefinition(
+            String provider, String reportName, String country, StationRef startupStation, boolean deliversForecast) {
     }
 }
