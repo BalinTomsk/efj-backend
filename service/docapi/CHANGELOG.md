@@ -2,6 +2,12 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-22: **1.70.0 (not deployed) — deleted water-body comments are removed for good after 30 days.** New
+  `DeletedCommentPurger`: 2 minutes after the start and then every 6 hours it runs `dbo.sp_lake_comment_purge 30`
+  (envfish-db, new, with the new column `lake_comment.lake_comment_deleted_utc`), which **must be applied before this
+  version is deployed**. Each run logs `Deleted-comment purge: N ...`. Outside `sqlBreaker`, so a failed run never counts
+  against live requests. No API change. For envfish-droid P4-05. Tests: `DeletedCommentPurgerTest` (3).
+
 - 2026-12-16: **1.69.0 (not deployed) — account deletion requests and content reports.** `POST /api/v1/account/deletion`
   (`{"confirm": true}`: the caller's own account is disabled at once and queued for an administrator to erase within 30
   days; `409 admin_account` for an administrator) and `POST /api/v1/report` (`{kind: comment|catch, id, reason?}`: queued

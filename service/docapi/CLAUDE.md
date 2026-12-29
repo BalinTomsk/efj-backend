@@ -651,7 +651,7 @@ ordering. Batch cap 100 ⇒ 400.
 | `PATCH /api/v1/river/source/{guid}/point`, `PATCH /api/v1/river/mouth/{guid}/point` | `EXEC dbo.sp_lake_link_assign ?, ?, ?` | **1.25.0.** The relink the merge patches refuse: body `{"pointId":"<guid>"}` makes that water body the source (side 16) / mouth (side 32) — the `EditLakeLink.aspx` "Point" save, `sp_assign_border` included; `TR_UPD_Tributaries` updates `lake.source`/`lake.mouth`. Both GUIDs validated first (400, no SQL); `pointId` = `{guid}` ⇒ 400; unknown `{guid}` ⇒ 404; `error:pointNotFound` from the proc ⇒ 400. Response `{lakeId, side, pointId, pointName, previousPointId, previousPointName, changed, error}`. PATCH so cproxy's verb gate covers it. `unit_test@LakeLinkAssign.sql` (8). |
 | `PATCH /api/v1/river/mouth/{guid}` | `EXEC dbo.sp_lake_mouth_update ?, ?` | Same contract as `PATCH /river/source/{guid}` above, targeting the `side=32` row via the new `sp_lake_mouth_update`. Both PATCH procedures live behind one shared `RiverLinkCommandRepository` bean (`patchSource`/`patchMouth`), not two separate repositories, since they are the identical merge-patch mechanism against a different `Tributaries.side`. |
 | `POST /api/v1/account/deletion`, `POST /api/v1/report` | `EXEC dbo.sp_account_deletion_request`, `EXEC dbo.sp_content_report_add` | **1.69.0**, envfish-droid P4-04. Signed-in only. The deletion route acts on the `X-Fish-User` account and nothing else: never add an account id to its body. Erasing the data and removing a reported item are admin actions on the website, deliberately not routes here (mproxy forwards every docapi route to any signed-in account) |
-| `GET /api/v1/river/comments/{guid}?limit=`, `POST /api/v1/river/comments/{guid}`, `POST /api/v1/river/comments/{guid}/{commentId}/delete` | `SELECT dbo.fn_lake_comment_list_json(?, ?, ?)`, `EXEC dbo.sp_lake_comment_add`, `EXEC dbo.sp_lake_comment_delete` | **1.57.0**, envfish-droid P4-02. Comments on a water body, in their own `RiverCommentController` / `RiverCommentRepository` (not `RiverQueryRepository`: they are per-user writes). Signed-in only (`X-Fish-User`, else 401); read + post your own + delete your own (an admin any; soft delete). Text 1–2000 characters, 50 per account per UTC day (429). Full contract in `docs/specification.md` → "Water-body comments". |
+| `GET /api/v1/river/comments/{guid}?limit=`, `POST /api/v1/river/comments/{guid}`, `POST /api/v1/river/comments/{guid}/{commentId}/delete` | `SELECT dbo.fn_lake_comment_list_json(?, ?, ?)`, `EXEC dbo.sp_lake_comment_add`, `EXEC dbo.sp_lake_comment_delete` | **1.57.0**, envfish-droid P4-02. Comments on a water body, in their own `RiverCommentController` / `RiverCommentRepository` (not `RiverQueryRepository`: they are per-user writes). Signed-in only (`X-Fish-User`, else 401); read + post your own + delete your own (an admin any; soft delete, removed for good after 30 days by `DeletedCommentPurger`). Text 1–2000 characters, 50 per account per UTC day (429). Full contract in `docs/specification.md` → "Water-body comments". |
 
 ### Forecast query (`ForecastController`, 1.31.0)
 
@@ -813,6 +813,10 @@ unreachable** (clearing mid-outage would turn a database outage into a total con
 retried every 5 minutes until a `SELECT 1` probe succeeds. Every news write — `POST`/`PUT
 /api/v1/news`, `/news/import` (via `NewsDocumentService`) and the three `/news/admin/*` writes — clears
 both caches through `NewsCaches.evictAll`, so a change appears at once.
+
+**The other scheduled job** is `DeletedCommentPurger` (1.70.0, `jdbc` profile): `EXEC dbo.sp_lake_comment_purge 30`
+2 minutes after the start and every 6 hours, removing water-body comments deleted over 30 days ago. Not on
+`sqlBreaker`; each run logs `Deleted-comment purge: ...`. The app's privacy policy promises the 30 days.
 
 ⚠️ **Consequence worth knowing:** the caches are per-process and hold whatever was loaded, so a page
 assembled during a MySQL blip is served until the next eviction.
