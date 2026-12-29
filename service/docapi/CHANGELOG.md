@@ -2,7 +2,7 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
-- 2026-12-22: **1.70.0 (not deployed) — deleted water-body comments are removed for good after 30 days.** New
+- 2026-12-22: **1.70.0 (live since 2026-12-29) — deleted water-body comments are removed for good after 30 days.** New
   `DeletedCommentPurger`: 2 minutes after the start and then every 6 hours it runs `dbo.sp_lake_comment_purge 30`
   (envfish-db, new, with the new column `lake_comment.lake_comment_deleted_utc`), which **must be applied before this
   version is deployed**. Each run logs `Deleted-comment purge: N ...`. Outside `sqlBreaker`, so a failed run never counts
