@@ -65,3 +65,9 @@ csnews:
   url: ${CSNEWS_URL}
   connect-timeout: 2s
   request-timeout: 8s    # inside cproxy's 10 s read timeout
+
+# News alerts to the followers' phones (1.73.0): the key file of the Firebase service account that may send them, as a
+# path inside the container. Not set = push is off. See PushNotifier.
+push:
+  fcm:
+    credentials-file: ${FCM_CREDENTIALS_FILE:}

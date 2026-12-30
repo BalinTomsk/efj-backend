@@ -146,12 +146,15 @@ jobs:
               docker update --restart=no docapi-prev >/dev/null
             fi
             VPC=$(ip -4 -o addr show eth1 | awk '{print $4}' | cut -d/ -f1 | head -1)
+            # News push (docapi 1.73.0) is on only when the Firebase service account's key file is there.
+            FCM=/mnt/volume_jnode/docapi/fcm.json
             docker run -d --name docapi --restart unless-stopped \
               -p 127.0.0.1:8080:8080 ${VPC:+-p "$VPC:8080:8080"} \
               --env-file /mnt/volume_jnode/docapi/docapi.env \
               -e SPRING_PROFILES_ACTIVE=jdbc \
               -e FF_MASTER_KEY_FILE=/run/master.key \
               -v /mnt/volume_jnode/docapi/master.key:/run/master.key:ro \
+              $([ -f "$FCM" ] && echo "-v $FCM:/run/fcm.json:ro -e FCM_CREDENTIALS_FILE=/run/fcm.json") \
               "ghcr.io/balintomsk/docapi:${TAG}"
             echo "Waiting for health..."
             for i in $(seq 1 30); do
