@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.sql.ResultSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -50,6 +52,25 @@ class RiverCommentRepositoryTest {
         assertThat(list.get("comments").get(1).get("author").asText()).isEqualTo("lake_tester");
         assertThat(list.get("comments").get(1).get("mine").asBoolean()).isTrue();
         assertThat(newest.get("created").asText()).endsWith("Z");
+    }
+
+    @Test
+    void eachCommentCarriesItsAuthorsKey() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForObject(JdbcRiverCommentRepository.LIST_SQL, String.class, GUELPH, ME, 50)).thenReturn(fixture());
+        String other = om.readTree(fixture()).get("comments").get(0).get("commentId").asText();
+        doAnswer(inv -> {
+            ResultSet rs = mock(ResultSet.class);
+            when(rs.getString("id")).thenReturn(other);
+            when(rs.getString("authorKey")).thenReturn("0123456789abcdef0123456789abcdef");
+            ((RowCallbackHandler) inv.getArgument(1)).processRow(rs);
+            return null;
+        }).when(jdbc).query(eq(JdbcRiverCommentRepository.AUTHOR_KEYS_SQL), any(RowCallbackHandler.class), eq(ME), eq(GUELPH));
+
+        JsonNode comments = new JdbcRiverCommentRepository(jdbc, om).list(GUELPH, ME, 50).get("comments");
+
+        assertThat(comments.get(0).get("authorKey").asText()).isEqualTo("0123456789abcdef0123456789abcdef");
+        assertThat(comments.get(1).get("authorKey").isNull()).isTrue();     // the viewer's own
     }
 
     @Test
