@@ -3,9 +3,14 @@ package com.fishfind.docapi.repo;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Water-body comments through {@code dbo.fn_lake_comment_list_json}, {@code dbo.sp_lake_comment_add} and
@@ -16,6 +21,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public class JdbcRiverCommentRepository implements RiverCommentRepository {
 
     static final String LIST_SQL = "SELECT dbo.fn_lake_comment_list_json(?, ?, ?)";
+
+    /**
+     * Each comment's {@link AuthorKey} (1.74.0), which the function does not return: viewer, water body. Read after the
+     * list, deleted comments included, so every comment in the list has its row.
+     */
+    static final String AUTHOR_KEYS_SQL = "SET NOCOUNT ON; DECLARE @viewer UNIQUEIDENTIFIER = ?; "
+            + "SELECT LOWER(CONVERT(char(36), c.lake_comment_id)) AS id, " + AuthorKey.sql("c.lake_comment_userid") + " AS authorKey "
+            + "FROM dbo.lake_comment c WHERE c.lake_comment_lakeid = ?;";
 
     static final String ADD_SQL = "SET NOCOUNT ON; DECLARE @id UNIQUEIDENTIFIER, @r INT; "
             + "EXEC dbo.sp_lake_comment_add @lake = ?, @userid = ?, @text = ?, @comment_id = @id OUTPUT, @result = @r OUTPUT; "
@@ -42,9 +55,22 @@ public class JdbcRiverCommentRepository implements RiverCommentRepository {
             return null;
         }
         try {
-            return objectMapper.readTree(json);
+            JsonNode list = objectMapper.readTree(json);
+            addAuthorKeys(list.path("comments"), lakeId, viewerId);
+            return list;
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Comment JSON returned by the database is not valid JSON", ex);
+        }
+    }
+
+    private void addAuthorKeys(JsonNode comments, String lakeId, String viewerId) {
+        if (comments.isEmpty()) {
+            return;
+        }
+        Map<String, String> keys = new HashMap<>();
+        jdbc.query(AUTHOR_KEYS_SQL, (RowCallbackHandler) rs -> keys.put(rs.getString("id"), rs.getString("authorKey")), viewerId, lakeId);
+        for (JsonNode comment : comments) {
+            ((ObjectNode) comment).put("authorKey", keys.get(comment.path("commentId").asText()));
         }
     }
 

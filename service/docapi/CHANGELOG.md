@@ -2,6 +2,14 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-29: **1.74.0 (not deployed) — `authorKey` on comments, shared catches and map catch dots.** The Android app lets a
+  user block an angler on the phone (envfish-droid P4-07, required by Google Play), and until now nothing in
+  `/river/comments`, `/river/catches` and `/river/mappoints` said which items share an author: a name can be empty,
+  repeated or changed. `AuthorKey` = 32 hex characters of SHA-256 over viewer id and author id: the same for one author on
+  all three routes, different for each viewer, `null` on the viewer's own items. The account id itself is not sent. No
+  database change: inline SQL, and for comments a second read of `dbo.lake_comment` (`AUTHOR_KEYS_SQL`), since
+  `fn_lake_comment_list_json` returns no author id. **The formula must never change**: phones keep the keys.
+
 - 2026-12-29: **1.73.0 (not deployed) — news alerts are pushed to followers' phones.** New `PushNotifier` (package `push`):
   every 5 minutes it reads the stories of the last 3 days from csnews-env (`GET /recent`, 0.7.0), claims from SQL Server
   whom to tell (`dbo.sp_push_delivery_claim`), sends through the FCM HTTP v1 API (`FcmSender`, no new dependency) and
