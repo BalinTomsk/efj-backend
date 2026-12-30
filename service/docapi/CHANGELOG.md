@@ -2,6 +2,16 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2026-12-29: **1.73.0 (not deployed) — news alerts are pushed to followers' phones.** New `PushNotifier` (package `push`):
+  every 5 minutes it reads the stories of the last 3 days from csnews-env (`GET /recent`, 0.7.0), claims from SQL Server
+  whom to tell (`dbo.sp_push_delivery_claim`), sends through the FCM HTTP v1 API (`FcmSender`, no new dependency) and
+  records the result. **Off unless `FCM_CREDENTIALS_FILE` names the Firebase service account's key file**; a file that
+  cannot be used turns only push off. Nothing is sent twice after a retry or a restart, nothing old on a first run, a
+  phone FCM no longer knows is removed. Own thread, own csnews-env client, no shared breaker. envfish-db's `push_delivery`
+  objects **must be applied before this version is deployed**. The deploy workflow mounts
+  `/mnt/volume_jnode/docapi/fcm.json` when it exists. No API change. For envfish-droid P2-16. Tests: `FcmSenderTest` (6),
+  `PushNotifierTest` (12), `PushSqlEngineTest` (4, opt-in, a real SQL Server).
+
 - 2026-12-29: **1.72.0 (not deployed) — `GET /api/v1/river/regulation/{guid}/all`, every rule that applies to a water body.**
   Zone rules had no route in the row format the Android app reads. The new route returns the water body's own rules, its
   zones', its province / state's and its country's, in the rows of `/river/regulation/{guid}` plus `level` (1 water body,

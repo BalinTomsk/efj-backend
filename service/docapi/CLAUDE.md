@@ -18,7 +18,7 @@
 It was scaffolded to mirror the sibling `waterservice` (same Spring Boot version, dotenv credential
 loading, JDBC-to-stored-procedures data access, Resilience4j, private Actuator port, JSON logging,
 digest-pinned Docker). Unlike `waterservice` (a background worker), `docapi` is a synchronous HTTP
-API: **no scheduler, no worker threads, no upstream feed fetching.**
+API: **no upstream feed fetching**, and only small timers (cache reset, comment purge, status heartbeat, news push).
 
 **Runs with no database by default.** The `DocumentStore` interface has two implementations:
 `InMemoryDocumentStore` (default — process-local, no DB) and `JdbcDocumentRepository` (SQL Server,
@@ -652,6 +652,7 @@ ordering. Batch cap 100 ⇒ 400.
 | `PATCH /api/v1/river/mouth/{guid}` | `EXEC dbo.sp_lake_mouth_update ?, ?` | Same contract as `PATCH /river/source/{guid}` above, targeting the `side=32` row via the new `sp_lake_mouth_update`. Both PATCH procedures live behind one shared `RiverLinkCommandRepository` bean (`patchSource`/`patchMouth`), not two separate repositories, since they are the identical merge-patch mechanism against a different `Tributaries.side`. |
 | `POST /api/v1/account/deletion`, `POST /api/v1/report` | `EXEC dbo.sp_account_deletion_request`, `EXEC dbo.sp_content_report_add` | **1.69.0**, envfish-droid P4-04. Signed-in only. The deletion route acts on the `X-Fish-User` account and nothing else: never add an account id to its body. Erasing the data and removing a reported item are admin actions on the website, deliberately not routes here (mproxy forwards every docapi route to any signed-in account) |
 | `POST /api/v1/push/device`, `POST /api/v1/push/device/remove` | `EXEC dbo.sp_push_device_set`, `EXEC dbo.sp_push_device_remove` | **1.71.0**, envfish-droid P2-15. Signed-in only; the account is `X-Fish-User`, never the body. **The FCM token must never reach a log or an answer**: the controller reads the body itself, because Spring's message for bad JSON quotes it; keep it out of every exception message |
+| no route: `PushNotifier` (package `push`), every 5 minutes | `SELECT dbo.fn_push_device_any()`, `EXEC dbo.sp_push_delivery_claim`, `sp_push_delivery_result`, `sp_push_device_remove` | **1.73.0**, envfish-droid P2-16. News alerts through FCM, off without `FCM_CREDENTIALS_FILE`. Keep it outside `sqlBreaker`, `csnewsBreaker` and Spring's shared timer thread. Only FCM's `UNREGISTERED` removes a phone: a plain 404 is a wrong project. Full contract in `docs/specification.md` → "News push" |
 | `GET /api/v1/river/comments/{guid}?limit=`, `POST /api/v1/river/comments/{guid}`, `POST /api/v1/river/comments/{guid}/{commentId}/delete` | `SELECT dbo.fn_lake_comment_list_json(?, ?, ?)`, `EXEC dbo.sp_lake_comment_add`, `EXEC dbo.sp_lake_comment_delete` | **1.57.0**, envfish-droid P4-02. Comments on a water body, in their own `RiverCommentController` / `RiverCommentRepository` (not `RiverQueryRepository`: they are per-user writes). Signed-in only (`X-Fish-User`, else 401); read + post your own + delete your own (an admin any; soft delete, removed for good after 30 days by `DeletedCommentPurger`). Text 1–2000 characters, 50 per account per UTC day (429). Full contract in `docs/specification.md` → "Water-body comments". |
 
 ### Forecast query (`ForecastController`, 1.31.0)

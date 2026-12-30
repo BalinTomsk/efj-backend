@@ -6,6 +6,10 @@ import com.fishfind.docapi.repo.FollowRepository;
 import com.fishfind.docapi.repo.JdbcFollowRepository;
 import com.fishfind.docapi.repo.JdbcPushDeviceRepository;
 import com.fishfind.docapi.repo.PushDeviceRepository;
+import com.fishfind.docapi.push.FcmSender;
+import com.fishfind.docapi.push.PushDeliveryRepository;
+import com.fishfind.docapi.push.PushNotifier;
+import com.fishfind.docapi.push.RecentNews;
 import com.fishfind.docapi.repo.AccountSafetyRepository;
 import com.fishfind.docapi.repo.JdbcAccountSafetyRepository;
 import com.fishfind.docapi.repo.JdbcRiverCommentRepository;
@@ -70,6 +74,8 @@ import com.fishfind.docapi.repo.NewsQueryRepository;
 import com.fishfind.docapi.repo.StationDocumentRepository;
 import com.fishfind.docapi.repo.WaterbodyDocumentRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -81,6 +87,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import javax.sql.DataSource;
+import java.nio.file.Path;
 import java.time.Duration;
 
 /**
@@ -99,6 +106,8 @@ import java.time.Duration;
 @EnableScheduling
 @EnableConfigurationProperties(NewsCacheProperties.class)
 public class JdbcStoreConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(JdbcStoreConfig.class);
 
     /**
      * The SQL Server {@link JdbcTemplate}, declared explicitly and {@code @Primary}. Until 1.44.0 a second
@@ -380,6 +389,34 @@ public class JdbcStoreConfig {
     @Bean
     public PushDeviceRepository pushDeviceRepository(JdbcTemplate jdbc) {
         return new JdbcPushDeviceRepository(jdbc);
+    }
+
+    /**
+     * News alerts to the followers' phones (1.73.0), off unless {@code FCM_CREDENTIALS_FILE} names the Firebase service
+     * account's key file. A key file that cannot be used turns only this off, never docapi. It has its own csnews-env
+     * client and JDBC template: its failures must not open {@code csnewsBreaker} or {@code sqlBreaker}, which guard the
+     * live endpoints.
+     */
+    @Bean
+    public PushNotifier pushNotifier(
+            @Value("${push.fcm.credentials-file:}") String credentialsFile,
+            @Value("${push.fcm.url:" + FcmSender.FCM_URL + "}") String fcmUrl,
+            @Value("${csnews.url}") String csnewsUrl,
+            @Value("${csnews.connect-timeout:2s}") Duration connectTimeout,
+            DataSource dataSource, ObjectMapper objectMapper, CircuitBreakerRegistry breakers) {
+        FcmSender fcm = null;
+        if (!credentialsFile.isBlank()) {
+            try {
+                fcm = new FcmSender(Path.of(credentialsFile.trim()), fcmUrl, objectMapper);
+            } catch (RuntimeException ex) {
+                log.error("News push stays off: FCM_CREDENTIALS_FILE: {}", ex.getMessage());
+            }
+        }
+        CsNewsClient csnews = new CsNewsClient(csnewsUrl, connectTimeout, Duration.ofSeconds(20), objectMapper,
+                breakers.circuitBreaker("pushNewsBreaker"));
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.setQueryTimeout(25);   // seconds, inside the driver's 30 s socket timeout
+        return new PushNotifier(new RecentNews(csnews), new PushDeliveryRepository(jdbc, objectMapper), fcm);
     }
 
     /** Water-body comments (1.57.0, {@code dbo.lake_comment}), a bean so Resilience4j can proxy it. */

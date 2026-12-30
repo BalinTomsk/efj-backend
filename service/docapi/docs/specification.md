@@ -536,7 +536,7 @@ in `sp_add_catch_memo` on the database first, confirmed from a fresh read of pro
 ### Push devices — `/api/v1/push/device` (1.71.0)
 
 `PushDeviceController` + `PushDeviceRepository` (`InMemoryPushDeviceRepository` default / `JdbcPushDeviceRepository`
-jdbc): which phones get an account's push alerts, for envfish-droid P2-15. Nothing is sent yet (P2-16).
+jdbc): which phones get an account's push alerts, for envfish-droid P2-15. What is sent to them: "News push" below.
 **Signed-in only** (`X-Fish-User`, else `401 sign_in_required`), `Cache-Control: no-store`. The body is
 `{"token": "<FCM registration token>"}`: 32–4096 printable ASCII characters without spaces, quotes or apostrophes, else 400 before
 SQL. Nothing in the body names an account.
@@ -554,6 +554,55 @@ A deletion request (`/account/deletion`) deletes the account's devices in the da
 **Deploy order:** envfish-db's `push_device`, `sp_push_device_set` and `sp_push_device_remove` on the database first,
 confirmed from a fresh read of production, then this version: a missing object opens the shared `sqlBreaker` for every
 SQL endpoint.
+
+### News push — no route (1.73.0)
+
+Package `push`: `PushNotifier` tells followers about new stories on their phones, for envfish-droid P2-16. jdbc profile
+only. 1 minute after the start and then 5 minutes after each sweep ends, on its own daemon thread `news-push`:
+
+1. `SELECT dbo.fn_push_device_any()`: 0 ends the sweep, and csnews-env is not asked.
+2. `RecentNews`: csnews-env `GET /api/v1/csnews/recent?days=3&limit=500`, following `nextBefore` to the end. The whole
+   window every time: a story published late appears behind newer ones.
+3. `EXEC dbo.sp_push_delivery_claim` with those stories, 50 deliveries (story x account) at a time until none is left.
+   The procedure holds the rules: who follows, nothing from before the follow or the phone's registration, at most 5 a UTC
+   day, 3 tries.
+4. `FcmSender`, one message per phone; then `EXEC dbo.sp_push_delivery_result` before the next delivery.
+
+**Settings.** `FCM_CREDENTIALS_FILE` (`push.fcm.credentials-file`): the service account's key file, role "Firebase Cloud
+Messaging API Admin" and nothing else. Not set = off, one log line. A missing or bad file = off with an error in the log
+that does not quote the file; docapi runs as before. The deploy workflow mounts `/mnt/volume_jnode/docapi/fcm.json` as
+`/run/fcm.json` and sets the variable when that file exists; it must be readable by uid 10001.
+
+**The message** is data-only (`data`, no `notification`), priority `NORMAL`, kept by FCM for one day. All values are text:
+
+| Key | Value |
+|-----|-------|
+| `type` | `news` |
+| `userId` | the account it is for, lower-case GUID, as in `GET /me`. The app drops it when another account is signed in |
+| `newsId` | the story, as in `GET /news/{id}` |
+| `title`, `source` | at most 300 and 100 characters; `source` may be empty |
+| `about` | the followed water body or fish |
+
+**What FCM's answer does:**
+
+| Answer | Outcome | Then |
+|--------|---------|------|
+| 2xx | sent | never sent again. One phone of the account is enough: another that failed finds the story with the app's own check |
+| `UNREGISTERED` | dead phone | `EXEC dbo.sp_push_device_remove`; no phone left = closed |
+| 400, `SENDER_ID_MISMATCH` | refused | closed, the phone is kept |
+| 401 twice, 403, 404 without `UNREGISTERED`, no access token, no connection | down | the claim is given back and does not count; the sweep ends |
+| 429, 5xx, no answer in 10 s | failed | tried again after 10 and then 60 minutes; the sweep ends |
+
+**No second send.** The claim is committed before the send. A result SQL Server does not take is tried 3 times, then kept
+in memory and recorded before anything else is claimed. Only a docapi that dies between a send and its record sends that
+story again, once, 10 minutes later; the app shows a story once.
+
+**Isolation.** Its own `CsNewsClient` with breaker `pushNewsBreaker`, its own `JdbcTemplate` without `sqlBreaker` /
+`sqlRetry`: a failing sweep is one warning in the log and takes no endpoint down. No token, access token or key is logged.
+
+**Deploy order:** envfish-db's `push_delivery`, `fn_push_device_any`, `sp_push_delivery_claim`, `sp_push_delivery_result`;
+csnews-env 0.7.0; then this version. `PushSqlEngineTest` runs the chain on a throwaway database (`PUSH_TEST_DB_URL`,
+`PUSH_TEST_DB_USER`, `PUSH_TEST_DB_PASSWORD`).
 
 ### Water-body comments — `/api/v1/river/comments` (1.57.0)
 

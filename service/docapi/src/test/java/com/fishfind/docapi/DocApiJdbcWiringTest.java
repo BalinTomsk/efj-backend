@@ -98,6 +98,16 @@ class DocApiJdbcWiringTest {
         assertThat(org.springframework.aop.support.AopUtils.isAopProxy(names)).as("sqlRetry / sqlBreaker").isTrue();
     }
 
+    /** 1.73.0: news push is off without a key file, and has its own csnews-env client, so it cannot open csnewsBreaker. */
+    @Test
+    void newsPushIsOffWithoutAKeyAndSharesNoBreaker() {
+        var notifier = context.getBean(com.fishfind.docapi.push.PushNotifier.class);
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(notifier, "fcm")).isNull();
+        var news = org.springframework.test.util.ReflectionTestUtils.getField(notifier, "news");
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(news, "csnews"))
+                .isNotSameAs(context.getBean(CsNewsClient.class));
+    }
+
     /** No MySQL driver on the classpath: docapi cannot reach the news database even by accident. */
     @Test
     void theMySqlDriverIsGone() {
