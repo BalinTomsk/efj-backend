@@ -16,7 +16,7 @@ public class JdbcAccountSafetyRepository implements AccountSafetyRepository {
             + "SELECT @r AS r;";
 
     static final String REPORT_SQL = "SET NOCOUNT ON; DECLARE @r INT; "
-            + "EXEC dbo.sp_content_report_add @kind = ?, @target = ?, @userid = ?, @reason = ?, @result = @r OUTPUT; "
+            + "EXEC dbo.sp_content_report_add @kind = ?, @target = ?, @userid = ?, @reason = ?, @author = ?, @result = @r OUTPUT; "
             + "SELECT @r AS r;";
 
     private final JdbcTemplate jdbc;
@@ -39,8 +39,8 @@ public class JdbcAccountSafetyRepository implements AccountSafetyRepository {
     @Override
     @Retry(name = "sqlRetry")
     @CircuitBreaker(name = "sqlBreaker", fallbackMethod = "reportFallback")
-    public int report(int kind, String targetId, String userId, String reason) {
-        Integer r = jdbc.queryForObject(REPORT_SQL, Integer.class, kind, targetId, userId, reason);
+    public int report(int kind, String targetId, String userId, String reason, boolean author) {
+        Integer r = jdbc.queryForObject(REPORT_SQL, Integer.class, kind, targetId, userId, reason, author);
         if (r == null) {
             throw new IllegalStateException("sp_content_report_add returned no result");
         }
@@ -53,7 +53,7 @@ public class JdbcAccountSafetyRepository implements AccountSafetyRepository {
     }
 
     @SuppressWarnings("unused")
-    public int reportFallback(int kind, String targetId, String userId, String reason, Throwable ex) {
+    public int reportFallback(int kind, String targetId, String userId, String reason, boolean author, Throwable ex) {
         throw new RuntimeException("SQL content report failed for " + targetId, ex);
     }
 }
