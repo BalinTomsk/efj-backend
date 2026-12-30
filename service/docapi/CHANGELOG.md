@@ -2,7 +2,13 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
-- 2026-12-29: **1.74.0 (not deployed) — `authorKey` on comments, shared catches and map catch dots.** The Android app lets a
+- 2026-12-30: **1.75.0 (not deployed) — an angler can be reported, not only one item.** `POST /report` takes
+  `"about": "author"` next to `kind` and `id`: the account behind that comment or shared catch goes into the admin queue
+  (envfish-droid P4-07, required by Google Play). The caller still names an item, so no account id leaves the server; the
+  refusals and the 20 a day are the same. Without `about` nothing changes. **envfish-db's `sp_content_report_add` with
+  `@author` must be on the database first**: every report passes it, so without it all reports fail.
+
+- 2026-12-29: **1.74.0 (live 2026-12-30) — `authorKey` on comments, shared catches and map catch dots.** The Android app lets a
   user block an angler on the phone (envfish-droid P4-07, required by Google Play), and until now nothing in
   `/river/comments`, `/river/catches` and `/river/mappoints` said which items share an author: a name can be empty,
   repeated or changed. `AuthorKey` = 32 hex characters of SHA-256 over viewer id and author id: the same for one author on

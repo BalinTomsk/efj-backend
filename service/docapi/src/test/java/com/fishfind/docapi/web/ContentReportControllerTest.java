@@ -9,9 +9,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -62,37 +64,55 @@ class ContentReportControllerTest {
 
     @Test
     void aCommentIsQueuedWithItsTrimmedReason() throws Exception {
-        when(repository.report(1, ITEM, ME, "spam")).thenReturn(1);
+        when(repository.report(1, ITEM, ME, "spam", false)).thenReturn(1);
         send("{\"kind\":\"comment\",\"id\":\"" + ITEM.toUpperCase() + "\",\"reason\":\"  spam \"}")
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.reported").value(true));
-        verify(repository).report(1, ITEM, ME, "spam");
+        verify(repository).report(1, ITEM, ME, "spam", false);
     }
 
     @Test
     void aCatchIsQueuedWithoutAReason() throws Exception {
-        when(repository.report(2, ITEM, ME, null)).thenReturn(1);
+        when(repository.report(2, ITEM, ME, null, false)).thenReturn(1);
         send(body("catch")).andExpect(status().isOk());
-        verify(repository).report(2, ITEM, ME, null);
+        verify(repository).report(2, ITEM, ME, null, false);
+    }
+
+    @Test
+    void theAuthorOfAnItemIsReportedByNamingTheItem() throws Exception {
+        when(repository.report(2, ITEM, ME, "rude", true)).thenReturn(1);
+        send("{\"kind\":\"catch\",\"id\":\"" + ITEM + "\",\"about\":\"author\",\"reason\":\"rude\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reported").value(true));
+        verify(repository).report(2, ITEM, ME, "rude", true);
+    }
+
+    @Test
+    void aboutIsTheItemUnlessItSaysAuthor() throws Exception {
+        when(repository.report(1, ITEM, ME, null, false)).thenReturn(1);
+        send("{\"kind\":\"comment\",\"id\":\"" + ITEM + "\",\"about\":\"item\"}").andExpect(status().isOk());
+        send("{\"kind\":\"comment\",\"id\":\"" + ITEM + "\",\"about\":\"lake\"}").andExpect(status().isBadRequest());
+        send("{\"kind\":\"comment\",\"id\":\"" + ITEM + "\",\"about\":null}").andExpect(status().isOk());
+        verify(repository, times(2)).report(1, ITEM, ME, null, false);
     }
 
     @Test
     void theDailyCapIs429() throws Exception {
-        when(repository.report(anyInt(), anyString(), anyString(), any())).thenReturn(-1);
+        when(repository.report(anyInt(), anyString(), anyString(), any(), anyBoolean())).thenReturn(-1);
         send(body("comment")).andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.error.code").value("too_many_reports"));
     }
 
     @Test
     void anItemOthersCannotSeeIs404() throws Exception {
-        when(repository.report(anyInt(), anyString(), anyString(), any())).thenReturn(-3);
+        when(repository.report(anyInt(), anyString(), anyString(), any(), anyBoolean())).thenReturn(-3);
         send(body("catch")).andExpect(status().isNotFound());
     }
 
     @Test
     void ownContentIs409() throws Exception {
-        when(repository.report(anyInt(), anyString(), anyString(), any())).thenReturn(-4);
+        when(repository.report(anyInt(), anyString(), anyString(), any(), anyBoolean())).thenReturn(-4);
         send(body("comment")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("own_content"));
     }

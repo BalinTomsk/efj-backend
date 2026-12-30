@@ -26,6 +26,9 @@ public interface AccountSafetyRepository {
     /** Disables account {@code userId} and queues it for deletion; one of the deletion result constants. */
     int requestDeletion(String userId);
 
-    /** Queues {@code userId}'s report of item {@code targetId}; one of the report result constants. */
-    int report(int kind, String targetId, String userId, String reason);
+    /**
+     * Queues {@code userId}'s report of item {@code targetId}, or with {@code author} of the angler who wrote it; one of
+     * the report result constants.
+     */
+    int report(int kind, String targetId, String userId, String reason, boolean author);
 }

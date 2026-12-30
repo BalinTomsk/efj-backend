@@ -9,7 +9,7 @@ public class InMemoryAccountSafetyRepository implements AccountSafetyRepository 
     }
 
     @Override
-    public int report(int kind, String targetId, String userId, String reason) {
+    public int report(int kind, String targetId, String userId, String reason, boolean author) {
         return REPORT_QUEUED;
     }
 }

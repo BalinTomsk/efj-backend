@@ -18,8 +18,9 @@ import java.util.Map;
 
 /**
  * {@code POST /api/v1/report} (envfish-droid P4-04): the signed-in account reports another angler's water-body comment
- * or shared catch log for an administrator to look at. JSON {@code {"kind": "comment" | "catch", "id": guid,
- * "reason": text?}}, reason up to 500 characters. Answers {@code {reported: true}}, also for a repeated report. The
+ * or shared catch log for an administrator to look at, or with {@code "about": "author"} the angler who wrote it
+ * (1.75.0, P4-07): the caller names the item, never an account. JSON {@code {"kind": "comment" | "catch", "id": guid,
+ * "about": "item" | "author"?, "reason": text?}}, reason up to 500 characters. Answers {@code {reported: true}}, also for a repeated report. The
  * item stays visible until an administrator removes it on the website. No such item that others can see: 404; the
  * caller's own: {@code 409 own_content}; the 21st report of an account in a UTC day: {@code 429 too_many_reports}.
  */
@@ -56,8 +57,13 @@ public class ContentReportController {
             throw new InvalidDocumentException("id is required");
         }
         String target = RiverController.normalizeGuid(id.asText());
+        boolean author = switch (body.path("about").asText("item")) {
+            case "item" -> false;
+            case "author" -> true;
+            default -> throw new InvalidDocumentException("about must be item or author");
+        };
         String reason = reason(body.get("reason"));
-        return switch (repository.report(kind, target, userId, reason)) {
+        return switch (repository.report(kind, target, userId, reason, author)) {
             case AccountSafetyRepository.REPORT_QUEUED -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(ApiResponse.ok(Map.<String, Object>of("reported", true)));
             case AccountSafetyRepository.TOO_MANY_TODAY -> throw new ApiProblemException(HttpStatus.TOO_MANY_REQUESTS,

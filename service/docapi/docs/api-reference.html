@@ -2413,9 +2413,9 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
     <div class="endpoint">
       <div class="specimen-tag">
         <div class="path-row"><span class="verb verb-post">POST</span><span class="path mono">/api/v1/report</span></div>
-        <span class="specimen-label">report another angler&rsquo;s comment or shared catch &mdash; 1.69.0</span>
+        <span class="specimen-label">report another angler&rsquo;s comment or shared catch, or the angler &mdash; 1.69.0 / 1.75.0</span>
       </div>
-      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">JSON <code>{"kind": "comment" | "catch", "id": "&lt;guid&gt;", "reason": "&hellip;"}</code>; <code>reason</code> is optional, at most 500 characters. Returns <code>{reported: true}</code>, also for a repeated report. The item stays visible until an administrator removes it. Deleted, private or unknown item &rArr; <code>404</code>; your own &rArr; <code>409 own_content</code>; the 21st report of one account in a UTC day &rArr; <code>429 too_many_reports</code>.</p></div>
+      <div class="endpoint-body"><p class="prose" style="margin:2px 0 0;">JSON <code>{"kind": "comment" | "catch", "id": "&lt;guid&gt;", "about": "item" | "author", "reason": "&hellip;"}</code>; <code>about</code> is optional (1.75.0): <code>"author"</code> reports the angler who wrote the item, <code>"item"</code> is the default. <code>reason</code> is optional, at most 500 characters. Returns <code>{reported: true}</code>, also for a repeated report. The item stays visible until an administrator removes it. Deleted, private or unknown item &rArr; <code>404</code>; your own &rArr; <code>409 own_content</code>; the 21st report of one account in a UTC day &rArr; <code>429 too_many_reports</code>.</p></div>
     </div>
   </section>
 
