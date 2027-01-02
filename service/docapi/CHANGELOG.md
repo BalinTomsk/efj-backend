@@ -2,6 +2,15 @@
 
 Split out of `AGENTS.md` for readability. Newest entries first.
 
+- 2027-01-01: **1.76.0 (not deployed) — large JSON answers are gzipped for a caller that asks.** With `Accept-Encoding:
+  gzip`, a JSON answer of more than 8 KB goes out with `Content-Encoding: gzip` and `Vary: accept-encoding`. Lake Muskoka's
+  depth contours took the Android app 962 KB; gzip makes that about a quarter. `server.compression.*` in `application.yml`,
+  plus `HoldFlushFilter`: without it the minimum size has no effect, because Spring flushes each JSON body before its
+  length is known. Photos are not compressed, and their `ETag` / 304 answers are unchanged. Cost: about 50 ms of CPU for
+  1 MB on a 2.7 GHz laptop core. mproxy and cproxy need no change (they pass `Accept-Encoding` on and relay the bytes);
+  the website's `FishApiClient` already asks for gzip, so it gets compressed answers from the moment of the deploy. No
+  database change, no change in any JSON shape. Tests: `ResponseCompressionTest` (5, on a real port).
+
 - 2026-12-30: **1.75.0 (not deployed) — an angler can be reported, not only one item.** `POST /report` takes
   `"about": "author"` next to `kind` and `id`: the account behind that comment or shared catch goes into the admin queue
   (envfish-droid P4-07, required by Google Play). The caller still names an item, so no account id leaves the server; the

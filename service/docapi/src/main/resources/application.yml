@@ -1,5 +1,12 @@
 server:
   port: 8080
+  # gzip for a caller that sends Accept-Encoding: gzip (1.76.0). A lake's depth contours are about 1 MB of JSON and a
+  # quarter of that gzipped. JSON only: photos are JPEG already, and their ETag / 304 answers must stay as they are.
+  # A minimum above 8 KB would have no effect: that is Tomcat's response buffer (see HoldFlushFilter).
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 8KB
 
 spring:
   # Default backing is in-memory, so the service starts with NO database. Exclude the JDBC/datasource

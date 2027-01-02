@@ -2565,6 +2565,12 @@ ETag: "aeb5b2d89355401abe322936453963ee-525222"
         <span class="rule-title">A different envelope on 405</span>
         <p>That 405 comes from the gateway, not docapi, so it does <strong>not</strong> carry the <code>{ data, error, meta }</code> shape — only <code>{ error: { code, message } }</code>. Every response that actually reaches docapi uses the full envelope.</p>
       </div>
+      <div class="rule-card">
+        <span class="rule-title">Large JSON is gzipped on request</span>
+        <p>Since 1.76.0 a JSON answer of more than 8&nbsp;KB is compressed for a caller that sends <code>Accept-Encoding: gzip</code>; a lake&rsquo;s depth contours shrink to about a quarter. Without that header, and for smaller answers, photos and attachments, the body is sent as it is. The gateways relay the compressed body unchanged.</p>
+        <span class="ex">Accept-Encoding: gzip → Content-Encoding: gzip
+Vary: accept-encoding</span>
+      </div>
     </div>
 
     <table class="status-tbl" style="margin-top:22px;">
