@@ -304,6 +304,7 @@ com.fishfind.docapi
     ├── ViewerRole                 # enum GUEST / USER / ADMIN from cproxy's X-Fish-Role header;
     │                              #   fails closed to GUEST (1.18.1)
     ├── ApiResponse                # { data, error, meta } envelope (record)
+    ├── HoldFlushFilter            # 1.76.0: ignores flushes, so a small answer has a length and is not gzipped
     └── ApiExceptionHandler        # @RestControllerAdvice mapping exceptions → envelope
 ```
 
@@ -841,6 +842,10 @@ assembled during a MySQL blip is served until the next eviction.
 - Every response is an `ApiResponse` envelope `{ data, error, meta }` with a `meta.timestamp`.
   `ApiExceptionHandler` maps: not-found → 404 `not_found`; invalid/unreadable body → 400
   `invalid_document`; anything else → **logged** and 500 `internal_error` (no internal details leak).
+- **JSON of more than 8 KB is gzipped for a caller that sends `Accept-Encoding: gzip` (1.76.0)**: `server.compression.*`
+  plus `HoldFlushFilter`. Do not remove the filter: Spring flushes each JSON body, Tomcat then does not know the length
+  and gzips every small answer too. Do not add image types to `mime-types`. A streaming endpoint (server-sent events)
+  would need an exception in the filter. MockMvc cannot see compression; test it on a real port (`ResponseCompressionTest`).
 
 ---
 
@@ -1006,6 +1011,8 @@ set `NVD_API_KEY`). Kept out of the default lifecycle.
   cap is empty and never leaves the first hundred; a guest with fewer than 100 keeps the real total; a
   missing or unknown role fails closed to guest (and **never** reaches `EDITED`); the header is matched
   case-insensitively and trimmed.
+- `ResponseCompressionTest` (5, 1.76.0) — real port: large JSON gzipped on request and equal after decoding, plain without
+  the header, small answers plain with a `Content-Length`, a JPEG never gzipped and its ETag still answers 304.
 - `ViewerRoleTest` (3, 1.18.1) — the three roles case-insensitively and trimmed; everything else
   (null, blank, `root`, `admin,user`) is `GUEST`; the header name is the one cproxy stamps.
 - `NewsCacheTest` — both news caches: what is held, `clear()` evicting **every** cached entry

@@ -794,6 +794,7 @@ src/main/java/com/fishfind/docapi/web/RiverController.java
 src/main/java/com/fishfind/docapi/web/RegulationController.java
 src/main/java/com/fishfind/docapi/web/HealthController.java
 src/main/java/com/fishfind/docapi/web/ApiResponse.java
+src/main/java/com/fishfind/docapi/web/HoldFlushFilter.java
 src/main/java/com/fishfind/docapi/web/ApiExceptionHandler.java
 src/main/resources/application.yml
 src/main/resources/application-jdbc.yml
@@ -1504,6 +1505,22 @@ Factories `ok(data)` and `fail(code, message)`; `meta` always carries `timestamp
 (`OffsetDateTime.now()`). Note: the private meta-builder is named `newMeta()` — it must **not** be
 named `meta()` (that would collide with the record's component accessor).
 
+### Response compression (1.76.0)
+
+`application.yml`: `server.compression.enabled: true`, `mime-types: application/json`, `min-response-size: 8KB`. A caller
+that sends `Accept-Encoding: gzip` gets a JSON answer above the minimum with `Content-Encoding: gzip`; every other answer
+is plain. A large JSON answer carries `Vary: accept-encoding` in both forms. Images and attachments are never compressed,
+so the photo routes keep their `Content-Length`, `ETag` and 304 behaviour. No JSON route sends an `ETag`.
+
+`HoldFlushFilter` (`@Component`, `OncePerRequestFilter`, every path) wraps the response and ignores `flushBuffer()` and the
+output stream's `flush()`. It is required: Spring's JSON converter flushes each body, which commits the response without a
+`Content-Length`, and Tomcat compresses an answer of unknown length whatever its size. With the flush ignored, an answer
+that fits Tomcat's 8 KB response buffer gets its `Content-Length` when the request ends, and a longer one is sent, and
+compressed, while it is written (chunked); no body is copied. So a minimum above 8 KB has no effect. An endpoint that
+streams would need an exception in the filter.
+
+mproxy and cproxy forward `Accept-Encoding` and relay the body, `Content-Encoding` and `Vary` unchanged.
+
 ### `AbstractDocumentController`
 
 Constructor `(DocumentService, ObjectMapper)`.
@@ -1645,6 +1662,10 @@ build artifacts. Never bake a real `.env` into the image.
 - `ForecastRepositoryTest` (6, 1.31.0) — each statement's parameters bound in order (a NULL country as `Types.CHAR`), `plot` nesting its three columns and returning null without a week; the cache serving repeats, keying by day, never storing a miss, expiring after the TTL, and staying bounded.
 
 - `DocApiApplicationTest` — mocks static `SpringApplication.run`.
+- `ResponseCompressionTest` (5, 1.76.0) — `@SpringBootTest` on a random port with a plain `java.net.http` client (MockMvc
+  does not run Tomcat's compression): a large depth answer is gzipped on request and its `data` equals the plain answer's;
+  plain without the header; answers of 100 bytes and 4 KB stay plain with a `Content-Length`; a JPEG is not compressed and
+  its `ETag` still gives a 304.
 - `DocApiContextTest` — `@SpringBootTest` boots the full context on the default (in-memory) profile.
 - `DocApiJdbcWiringTest` — `@SpringBootTest` `@ActiveProfiles("test","jdbc")` with an H2 datasource
   supplied via `@TestPropertySource`, proving the `jdbc` profile still wires (no procs invoked).
